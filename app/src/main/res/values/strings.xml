@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Zo Widgets</string>
+    <string name="widget_desc">Widgets built by your Zo Computer — titles, numbers, bars and rows</string>
+    <string name="placeholder_title">Zo</string>
+    <string name="cfg_title">Zo Widgets</string>
+    <string name="cfg_intro">Every widget renders a spec that your Zo Computer serves from /api/widgets. Pick a slug here; Zo rewrites the spec and the widget follows on the next refresh.</string>
+    <string name="cfg_server_label">Zo server</string>
+    <string name="cfg_token_label">Widget token</string>
+    <string name="cfg_token_hint">ZO_WIDGET_TOKEN value</string>
+    <string name="cfg_load">Load widget list</string>
+    <string name="cfg_pick_label">Widget</string>
+    <string name="cfg_save">Save &amp; refresh</string>
+    <string name="cfg_idle">Not loaded yet.</string>
+    <string name="bar_desc">progress bar</string>
+    <string name="cfg_need_token">Add a ZO_WIDGET_TOKEN in Zo Settings → Advanced first.</string>
+</resources>

@@ -1,0 +1,58 @@
+{
+  "slug": "hello",
+  "title": "Zo Widgets",
+  "tap_url": "https://cashlessconsumer.zo.space/",
+  "blocks": [
+    {
+      "type": "big",
+      "value": "live",
+      "label": "spec pushed from the Zo box"
+    },
+    {
+      "type": "line",
+      "text": "Each card is a JSON spec. Rewrite the spec, push it, and the next refresh draws the new one.",
+      "tone": "muted"
+    },
+    {
+      "type": "progress",
+      "label": "block types wired",
+      "value": 83,
+      "text": "5 of 6"
+    },
+    {
+      "type": "rows",
+      "rows": [
+        {
+          "k": "big",
+          "v": "one number",
+          "tone": "good"
+        },
+        {
+          "k": "line",
+          "v": "text, tone, bold"
+        },
+        {
+          "k": "progress",
+          "v": "label + bar"
+        },
+        {
+          "k": "rows",
+          "v": "key / value"
+        },
+        {
+          "k": "note",
+          "v": "small caption"
+        }
+      ]
+    },
+    {
+      "type": "divider"
+    },
+    {
+      "type": "note",
+      "text": "bun scripts/widget.ts push hello -f spec.json"
+    }
+  ],
+  "version": 2,
+  "updated_at": "2026-12-15T19:58:38+05:30"
+}
