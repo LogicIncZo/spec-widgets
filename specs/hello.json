@@ -5,19 +5,14 @@
   "blocks": [
     {
       "type": "big",
-      "value": "live",
-      "label": "spec pushed from the Zo box"
-    },
-    {
-      "type": "line",
-      "text": "Each card is a JSON spec. Rewrite the spec, push it, and the next refresh draws the new one.",
-      "tone": "muted"
+      "value": "v0.1.0",
+      "label": "installed and talking to the box"
     },
     {
       "type": "progress",
       "label": "block types wired",
-      "value": 83,
-      "text": "5 of 6"
+      "value": 100,
+      "text": "6 of 6"
     },
     {
       "type": "rows",
@@ -40,6 +35,10 @@
           "v": "key / value"
         },
         {
+          "k": "divider",
+          "v": "hairline"
+        },
+        {
           "k": "note",
           "v": "small caption"
         }
@@ -50,9 +49,9 @@
     },
     {
       "type": "note",
-      "text": "bun scripts/widget.ts push hello -f spec.json"
+      "text": "push: bun scripts/widget.ts push hello -f spec.json"
     }
   ],
-  "version": 2,
-  "updated_at": "2026-12-15T19:58:38+05:30"
+  "version": 3,
+  "updated_at": "2026-12-15T20:25:53+05:30"
 }

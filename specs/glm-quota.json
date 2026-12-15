@@ -1,0 +1,38 @@
+{
+  "slug": "glm-quota",
+  "title": "GLM · lite",
+  "blocks": [
+    {
+      "type": "big",
+      "value": "10%",
+      "label": "Weekly used"
+    },
+    {
+      "type": "progress",
+      "label": "Weekly",
+      "value": 10,
+      "text": "resets in 2d 2h"
+    },
+    {
+      "type": "rows",
+      "rows": [
+        {
+          "k": "Monthly MCP calls",
+          "v": "0% · 11d 2h",
+          "tone": "default"
+        },
+        {
+          "k": "5-hour",
+          "v": "1% · 1h",
+          "tone": "default"
+        }
+      ]
+    },
+    {
+      "type": "note",
+      "text": "zai-usage · 20:30 IST"
+    }
+  ],
+  "version": 1,
+  "updated_at": "2026-12-15T20:30:55+05:30"
+}

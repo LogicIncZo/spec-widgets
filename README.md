@@ -1,117 +1,134 @@
-# Zo Widgets
+# zo-widgets
 
-An Android home-screen widget whose content is a JSON spec authored on the Zo box. Zo renders nothing — it *writes a spec*, and the widget redraws from it on the next refresh. Same shape as Claude's widget feature: a fixed set of UI blocks, arranged as data.
+Android home-screen widget that renders **widget specs pushed from this Zo box**. Same idea as Claude's
+widgets: a small block language, arranged server-side, drawn natively on the phone.
 
-The phone holds no logic beyond fetching and laying out six block types. Everything that decides *what* a widget says — UPI volumes, GLM quota, a brief headline, a court date — runs here.
-
-## How it works
+The phone holds no layout logic and no data. Each widget is a JSON spec in `specs/`. Zo rewrites the
+spec, the launcher refreshes, the card redraws.
 
 ```
-Zo box                                   Phone
-Projects/zo-widgets/specs/<slug>.json
-        │                                ┌──────────────────┐
-        │  scripts/widget.ts push        │ Zo Widgets app   │
-        └──► zo.space /api/widgets/:slug ─► fetch every 30m │
-             (token in X-Zo-Widget-Token) │ render RemoteViews│
-                                          └──────────────────┘
+specs/<slug>.json  ──►  GET /api/widgets/<slug>  ──►  phone widget (RemoteViews)
+        ▲                        (zo.space)                  │
+        └──── bun scripts/widget.ts push <slug>              └─ 30 min periodic + tap ⟳
 ```
-
-- `bun scripts/widget.ts push <slug> -f spec.json` bumps `version`, stamps `updated_at`, writes the file atomically.
-- `GET /api/widgets/:slug` serves that file live, with an ETag so an unchanged spec costs a 304.
-- The app caches the last good spec; offline it draws the cache and marks it stale.
 
 ## Install
 
-APK: `https://zo.pub/cashlessconsumer/zo-widgets/zo-widgets-0.1.0.apk` (also in `releases/`).
+1. Download `releases/zo-widgets-0.1.0.apk` (also at <https://zo.pub/cashlessconsumer/zo-widgets>).
+2. Allow install from unknown sources, install. Package `in.cashlessconsumer.zowidgets`, minSdk 26
+   (Android 8+) — no Play Store, no Firebase, no third-party SDKs.
+3. Long-press the home screen → Widgets → **Zo Widgets** → drag one out.
+4. The config screen asks for:
+   - **Zo server** — `https://cashlessconsumer.zo.space`
+   - **Widget token** — the value from `bun scripts/widget.ts token` (run it in the workspace)
+   - **Widget** — pick a slug from the list it fetches.
+5. Save. Opening the app from the launcher afterwards edits the same settings and the default slug
+   used by any widget added later from the picker.
 
-1. Sideload the APK, open **Zo Widgets** once — it asks for the server URL (default `https://cashlessconsumer.zo.space`) and the widget token.
-2. Token: `bun scripts/widget.ts token` prints it (creates `specs/.token` on first run).
-3. Long-press the home screen → Widgets → **Zo Widgets** → drag out. Pick a widget in the config screen.
-
-Each widget instance is configured independently: one home screen can show three different widgets.
-
-## Pushing a widget
+## Push a widget from Zo
 
 ```bash
 cd /home/workspace/Projects/zo-widgets
 
-bun scripts/widget.ts token                # print the shared token
-bun scripts/widget.ts list                 # what the app currently sees
-bun scripts/widget.ts show dpi-daily       # pretty-print one spec
-bun scripts/widget.ts validate spec.json   # check without pushing
-bun scripts/widget.ts push dpi-daily -f spec.json
-cat spec.json | bun scripts/widget.ts push dpi-daily
-bun scripts/widget.ts rm dpi-daily
+bun scripts/widget.ts list                  # what the app will see
+cat spec.json | bun scripts/widget.ts push glm-quota
+bun scripts/widget.ts push hello -f spec.json
+bun scripts/widget.ts show hello            # pretty-print the stored spec
+bun scripts/widget.ts validate spec.json    # check without pushing
+bun scripts/widget.ts rm hello              # unpublish (404s on the phone)
+bun scripts/widget.ts token                 # print, creating on first use
 ```
 
-A widget that never changes is a static file. A widget that stays current is a script that regenerates the spec and pushes it — the push is the only interface you need.
+`push` normalizes the spec, increments `version`, stamps `updated_at`, and writes atomically.
+Seeded today: `hello` (every block type, a live wire to the API) and `glm-quota` (pushed from
+`zai-usage`).
+The phone picks it up on its next refresh, or immediately when you tap ⟳ on the card.
 
 ## Spec format
 
 ```json
 {
-  "slug": "dpi-daily",
-  "title": "DPI Watch",
-  "tap_url": "https://cashlessconsumer.zo.space/dpi-watch",
+  "title": "UPI · daily",
+  "tap_url": "https://cashlessconsumer.zo.space/payments-hub",
   "blocks": [
-    { "type": "big", "value": "21.3B", "label": "UPI txns · Nov" },
-    { "type": "line", "text": "Volume up 4.1% MoM", "tone": "good" },
-    { "type": "progress", "label": "MDR coverage", "value": 62, "text": "62%" },
+    { "type": "big", "value": "21.3B", "label": "txns · Nov 2026" },
+    { "type": "progress", "label": "MDR on UPI", "value": 42, "text": "42%", "tone": "warn" },
     { "type": "rows", "rows": [
-      { "k": "IMPS", "v": "0.9B", "tone": "muted" },
-      { "k": "AePS", "v": "0.2B" }
-    ]},
+        { "k": "P2M share", "v": "62%", "tone": "good" },
+        { "k": "value", "v": "₹28.4 lakh cr" } ] },
     { "type": "divider" },
-    { "type": "note", "text": "Feb 2026 · NPCI" }
+    { "type": "line", "text": "RBI keeps zero MDR on UPI P2M.", "tone": "muted" },
+    { "type": "note", "text": "updated 09:12 IST" }
   ]
 }
 ```
 
-| Block | Fields | Notes |
+| block | fields | renders |
 | --- | --- | --- |
-| `big` | `value`, `label?` | one headline number, 26sp bold |
-| `line` | `text`, `tone?`, `bold?` | up to 3 lines, ellipsised |
-| `progress` | `label`, `value` (0–100), `text?`, `tone?` | bar colour follows tone, else 50/80 thresholds |
-| `rows` | `rows[]` of `{k, v, tone?}` | key/value pairs, one per line |
-| `divider` | — | hairline rule |
-| `note` | `text`, `tone?` | 9sp caption for "updated 09:12" |
+| `big` | `value` (≤24), `label` (≤60) | large number + caption |
+| `line` | `text` (≤200), `tone`, `bold` | paragraph, up to 3 lines |
+| `progress` | `label`, `value` 0–100, `text`, `tone` | label + bar + right-aligned text |
+| `rows` | `rows[]` of `{k, v, tone}` | key/value pairs, one per row |
+| `divider` | — | hairline |
+| `note` | `text` (≤160), `tone` | small caption |
 
-`tone` is one of `default`, `muted`, `good`, `warn`, `bad`. Unknown block types are dropped rather than failing the whole widget, so the spec can gain new types before the app does. Limits: 30 blocks, 24 chars per number, 200 per line — enforced by both `validate` and the app's parser.
+- `tone`: `default` · `muted` · `good` · `warn` · `bad`. A `progress` bar without a tone colours
+  itself by value (≤50 good, ≤80 warn, above bad).
+- `tap_url`: `http`/`https` only; tapping the card opens it in the browser.
+- Limits enforced by the CLI: ≤30 blocks, ≤48 char slug, strings flattened and truncated.
+- Unknown block types are dropped by the app rather than crashing it — so a newer spec on an older
+  APK degrades instead of dying. Adding a block type still needs an app update.
 
-## Server surface
+## Widgets that build themselves
 
-- `GET /api/widgets` — `{widgets: [{slug, title, version, updated_at, blocks, bytes}], count}`
-- `GET /api/widgets/:slug` — the spec plus `served_at`; sends `ETag`, answers `If-None-Match` with 304.
+`scripts/builds/glm-quota.ts` is the worked example: it reads `zai-usage quota --json` and pushes a
+spec. `bun scripts/builds/glm-quota.ts --dry` prints the spec without pushing. Any data source can
+follow the same shape — build, validate, push.
 
-Auth is a shared token, checked in that order from `X-Zo-Widget-Token` header, `?key=`, then `Authorization: Bearer`. The header is the one the app uses: the zo.space edge consumes `Authorization` on the public hostname, so Bearer arrives anonymously from outside.
+## What it does not do
 
-Token resolution: `ZO_WIDGET_TOKEN` env if set, else `specs/.token`. Neither present → 503.
+- **No server push.** The launcher refreshes on `updatePeriodMillis = 30 min`; Android's floor for
+  that is 30 minutes, and WorkManager would only get it to 15. Real push needs FCM, which means
+  Firebase in the app — not worth it for a personal widget.
+- **No images or SVG.** Text, bars and hairlines only. A picture would need a bitmap block and a
+  fetch-cache on the phone.
+- **No interactivity beyond tap-toolbar-refresh.** RemoteViews allows one PendingIntent per view.
 
-## Refresh
-
-`updatePeriodMillis` is 30 minutes — the Android floor for app-widget polling. Tap the ⟳ in the header to refresh on demand; tap the body to open `tap_url`. The whole widget is one tap target plus the refresh glyph.
-
-Push notifications were deliberately left out: FCM would need a Firebase project, a Google-services key, and a token registration path in exchange for saving 30 minutes of latency.
-
-## Build
-
-```bash
-make verify   # unit tests + lint + assembleDebug  (SDK at /opt/android-sdk)
-make apk      # verify, then copy to releases/
-```
-
-Offline builds work: `./gradlew --offline assembleDebug`.
-
-Live end-to-end check (client code against a running space):
+## Verify
 
 ```bash
-ZO_WIDGET_TEST_URL=http://localhost:3099 \
-ZO_WIDGET_TEST_TOKEN=$(cat specs/.token) \
-./gradlew --offline testDebugUnitTest --rerun-tasks
+make verify      # unit tests + lint + debug APK
+make apk         # verify, then copy to releases/
+ZO_WIDGET_TEST_URL=http://localhost:3099 ZO_WIDGET_TEST_TOKEN=$(cat specs/.token) \
+  ./gradlew testDebugUnitTest --rerun-tasks   # includes the live client test
 ```
 
-## Known limits
+Server side:
 
-- Grayscale-agnostic: the palette is GitHub-dark. Per-widget `accent` is parsed by the app but not yet used in the header.
-- No per-block tap targets; RemoteViews composition over dynamically added children is unreliable across launchers.
-- The debug build is not signed for Play. Sideload only.
+```bash
+T=$(bun scripts/widget.ts token)
+curl -s -H "X-Zo-Widget-Token: $T" http://localhost:3099/api/widgets | jq
+curl -s -H "X-Zo-Widget-Token: $T" https://cashlessconsumer.zo.space/api/widgets/hello | jq .title
+```
+
+## Auth
+
+One shared bearer per workspace. Resolution order: `ZO_WIDGET_TOKEN` env (Settings → Advanced),
+then `specs/.token` (gitignored, created by `widget.ts token`, mode 600).
+
+The `Authorization: Bearer` header is **consumed by the zo.space edge on the public host** — a request
+that works against `localhost:3099` gets a 401 through `cashlessconsumer.zo.space`. The app therefore
+sends `X-Zo-Widget-Token`; the routes also accept `Authorization: Bearer` (localhost, scripts) and
+`?key=` (browser checks). Don't rely on the Bearer path through the public edge.
+
+## Layout
+
+```
+specs/           one JSON per widget — the source of truth (.token lives here, gitignored)
+scripts/widget.ts  the CLI: token / list / show / validate / push / rm
+app/             Android module (Kotlin, RemoteViews, no Compose, no AndroidX UI)
+releases/        built APKs (gitignored), synced to zo.pub
+```
+
+Routes live on zo.space, not in this repo: `/api/widgets` (index), `/api/widgets/:slug` (spec, with
+ETag → 304).
