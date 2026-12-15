@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "zo-widgets"
+rootProject.name = "spec-widgets"
 include(":app")

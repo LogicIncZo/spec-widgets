@@ -1,35 +1,68 @@
-# zo-widgets
+# spec-widgets
 
-Android home-screen widget that renders **widget specs pushed from this Zo box**. Same idea as Claude's
-widgets: a small block language, arranged server-side, drawn natively on the phone.
+Android home-screen widget host for a small **JSON widget-spec language**. Same idea as Claude's
+widgets: a block language drawn natively on the phone — with no dependency on Zo.
 
-The phone holds no layout logic and no data. Each widget is a JSON spec in `specs/`. Zo rewrites the
-spec, the launcher refreshes, the card redraws.
+Two ways a widget gets its spec:
+
+1. **Built on the phone.** The app has a block editor (big, line, progress, rows, divider, note).
+   Saved specs live on the phone under `local_spec_<slug>` in prefs. No server, no account.
+2. **Fetched from any server.** Point the setup screen at a base URL (a self-hosted box behind
+   [opentunnel](https://opentunnel.xyz), a static host, or `https://cashlessconsumer.zo.space/api`).
+   The app reads `GET {base}/widgets` and `GET {base}/widgets/{slug}`.
 
 ```
-specs/<slug>.json  ──►  GET /api/widgets/<slug>  ──►  phone widget (RemoteViews)
-        ▲                        (zo.space)                  │
-        └──── bun scripts/widget.ts push <slug>              └─ 30 min periodic + tap ⟳
+local editor ──► phone prefs ──────────────► RemoteViews
+specs/<slug>.json ──► GET {base}/widgets/<slug> ──► phone widget (RemoteViews)
+        ▲                         (any HTTPS host / opentunnel)
+        └──── bun scripts/widget.ts push <slug>   (optional CLI)
 ```
 
 ## Install
 
-1. Download `releases/zo-widgets-0.1.0.apk` (also at <https://zo.pub/cashlessconsumer/zo-widgets>).
-2. Allow install from unknown sources, install. Package `in.cashlessconsumer.zowidgets`, minSdk 26
-   (Android 8+) — no Play Store, no Firebase, no third-party SDKs.
-3. Long-press the home screen → Widgets → **Zo Widgets** → drag one out.
-4. The config screen asks for:
-   - **Zo server** — `https://cashlessconsumer.zo.space`
-   - **Widget token** — the value from `bun scripts/widget.ts token` (run it in the workspace)
-   - **Widget** — pick a slug from the list it fetches.
-5. Save. Opening the app from the launcher afterwards edits the same settings and the default slug
-   used by any widget added later from the picker.
+1. Build or download `releases/spec-widgets-latest.apk`.
+2. Install (package `in.cashlessconsumer.specwidgets`, minSdk 26 / Android 8+, no Play Store, no
+   Firebase, no third-party SDKs).
+3. Long-press the home screen → Widgets → **Spec Widgets** → drag one out.
+4. In the setup screen:
+   - **No server:** tap **New widget on phone**, add blocks in the editor, save, then tap
+     **Save & refresh**.
+   - **Remote:** enter the base URL (e.g. `https://widgets.your-tunnel.opentunnel.xyz`), an optional
+     token, tap **Load server widgets**, pick one, then **Save & refresh**.
+5. Opening the app from the launcher afterwards edits the same settings. A remote widget can be
+   **copied to the phone** with *Edit / copy on phone* and then edited offline.
 
-## Push a widget from Zo
+## API contract (any server)
+
+| request | response |
+| --- | --- |
+| `GET {base}/widgets` | `{"widgets":[{"slug":"hello","title":"Hello"}]}` |
+| `GET {base}/widgets/{slug}` | one spec JSON (below) |
+| `PUT {base}/widgets/{slug}` | optional; *Upload to server* in the editor sends the spec here |
+
+- Slug: `[a-z0-9][a-z0-9-]{0,47}`.
+- Token is optional. When set, the app sends it as `X-Widget-Token` **and**
+  `Authorization: Bearer <token>`.
+- `base` may include a path prefix (e.g. `https://cashlessconsumer.zo.space/api`).
+
+### Self-hosting with opentunnel
+
+A reference server is included:
 
 ```bash
-cd /home/workspace/Projects/zo-widgets
+bun scripts/server.ts --port 8787 --dir specs --token "$(openssl rand -base64 24)"
+# expose it on your tunnel (same shape as the Services/opentunnel README)
+opentunnel --profile <profile> route add widgets 8787   # check `opentunnel route --help`
+```
 
+The phone's base URL is then `https://widgets.<tunnel-host>` (the route name you picked, if your
+opentunnel profile names routes by subdomain). `server.ts` serves the JSON contract above, accepts
+tokens in `X-Widget-Token` / `X-Zo-Widget-Token` / `Authorization: Bearer` / `?key=`, and bumps
+`version` + stamps `updated_at` (IST) on every `PUT`.
+
+Data-feed scripts still push via the CLI when you want cron-built widgets:
+
+```bash
 bun scripts/widget.ts list                  # what the app will see
 cat spec.json | bun scripts/widget.ts push glm-quota
 bun scripts/widget.ts push hello -f spec.json
@@ -39,17 +72,12 @@ bun scripts/widget.ts rm hello              # unpublish (404s on the phone)
 bun scripts/widget.ts token                 # print, creating on first use
 ```
 
-`push` normalizes the spec, increments `version`, stamps `updated_at`, and writes atomically.
-Seeded today: `hello` (every block type, a live wire to the API) and `glm-quota` (pushed from
-`zai-usage`).
-The phone picks it up on its next refresh, or immediately when you tap ⟳ on the card.
-
 ## Spec format
 
 ```json
 {
   "title": "UPI · daily",
-  "tap_url": "https://cashlessconsumer.zo.space/payments-hub",
+  "tap_url": "https://example.org/payments-hub",
   "blocks": [
     { "type": "big", "value": "21.3B", "label": "txns · Nov 2026" },
     { "type": "progress", "label": "MDR on UPI", "value": 42, "text": "42%", "tone": "warn" },
@@ -66,69 +94,61 @@ The phone picks it up on its next refresh, or immediately when you tap ⟳ on th
 | block | fields | renders |
 | --- | --- | --- |
 | `big` | `value` (≤24), `label` (≤60) | large number + caption |
-| `line` | `text` (≤200), `tone`, `bold` | paragraph, up to 3 lines |
+| `line` | `text` (≤180), `tone`, `bold` | paragraph, up to 3 lines |
 | `progress` | `label`, `value` 0–100, `text`, `tone` | label + bar + right-aligned text |
 | `rows` | `rows[]` of `{k, v, tone}` | key/value pairs, one per row |
 | `divider` | — | hairline |
-| `note` | `text` (≤160), `tone` | small caption |
+| `note` | `text` (≤120), `tone` | small caption |
 
+- In the phone editor, rows are written one per line: `key = value`, optionally `| warn`.
 - `tone`: `default` · `muted` · `good` · `warn` · `bad`. A `progress` bar without a tone colours
   itself by value (≤50 good, ≤80 warn, above bad).
 - `tap_url`: `http`/`https` only; tapping the card opens it in the browser.
-- Limits enforced by the CLI: ≤30 blocks, ≤48 char slug, strings flattened and truncated.
-- Unknown block types are dropped by the app rather than crashing it — so a newer spec on an older
-  APK degrades instead of dying. Adding a block type still needs an app update.
+- Limits: ≤30 drawn blocks/lines, ≤48 char slug, strings flattened and truncated.
+- Unknown block types are dropped by the app rather than crashing it — a newer spec on an older APK
+  degrades instead of dying.
 
-## Widgets that build themselves
+## Existing zo.space setup (still works)
 
-`scripts/builds/glm-quota.ts` is the worked example: it reads `zai-usage quota --json` and pushes a
-spec. `bun scripts/builds/glm-quota.ts --dry` prints the spec without pushing. Any data source can
-follow the same shape — build, validate, push.
+Base URL `https://cashlessconsumer.zo.space/api` and the token from
+`bun scripts/widget.ts token` (sent as `X-Widget-Token`; the routes accept it alongside
+`X-Zo-Widget-Token`). The public edge consumes `Authorization`, so the custom header is the reliable
+path there.
 
 ## What it does not do
 
 - **No server push.** The launcher refreshes on `updatePeriodMillis = 30 min`; Android's floor for
-  that is 30 minutes, and WorkManager would only get it to 15. Real push needs FCM, which means
-  Firebase in the app — not worth it for a personal widget.
-- **No images or SVG.** Text, bars and hairlines only. A picture would need a bitmap block and a
-  fetch-cache on the phone.
-- **No interactivity beyond tap-toolbar-refresh.** RemoteViews allows one PendingIntent per view.
+  that is 30 minutes. Real push needs FCM (Firebase), intentionally absent.
+- **No images or SVG.** Text, bars and hairlines only.
+- **No interactivity beyond tap-toolbar-refresh.**
+- Remote widgets are cached per widget instance; a failed refresh keeps the last good spec and marks
+  it stale. Local widgets don't need a network at all.
 
 ## Verify
 
 ```bash
 make verify      # unit tests + lint + debug APK
-make apk         # verify, then copy to releases/
-ZO_WIDGET_TEST_URL=http://localhost:3099 ZO_WIDGET_TEST_TOKEN=$(cat specs/.token) \
-  ./gradlew testDebugUnitTest --rerun-tasks   # includes the live client test
+make apk         # verify, then copy to releases/spec-widgets-latest.apk
+WIDGET_TEST_URL=http://127.0.0.1:8791 WIDGET_TEST_TOKEN=<tok> \
+  ./gradlew testDebugUnitTest --rerun-tasks     # includes the live client test
 ```
 
-Server side:
+Server smoke test:
 
 ```bash
-T=$(bun scripts/widget.ts token)
-curl -s -H "X-Zo-Widget-Token: $T" http://localhost:3099/api/widgets | jq
-curl -s -H "X-Zo-Widget-Token: $T" https://cashlessconsumer.zo.space/api/widgets/hello | jq .title
+bun scripts/server.ts --port 8791 --dir /tmp/sw-test --token tok &
+curl -s -H "X-Widget-Token: tok" http://127.0.0.1:8791/widgets | jq
 ```
-
-## Auth
-
-One shared bearer per workspace. Resolution order: `ZO_WIDGET_TOKEN` env (Settings → Advanced),
-then `specs/.token` (gitignored, created by `widget.ts token`, mode 600).
-
-The `Authorization: Bearer` header is **consumed by the zo.space edge on the public host** — a request
-that works against `localhost:3099` gets a 401 through `cashlessconsumer.zo.space`. The app therefore
-sends `X-Zo-Widget-Token`; the routes also accept `Authorization: Bearer` (localhost, scripts) and
-`?key=` (browser checks). Don't rely on the Bearer path through the public edge.
 
 ## Layout
 
 ```
-specs/           one JSON per widget — the source of truth (.token lives here, gitignored)
-scripts/widget.ts  the CLI: token / list / show / validate / push / rm
-app/             Android module (Kotlin, RemoteViews, no Compose, no AndroidX UI)
-releases/        built APKs (gitignored), synced to zo.pub
+specs/             one JSON per remote widget (.token lives here, gitignored)
+scripts/widget.ts  CLI: token / list / show / validate / push / rm
+scripts/server.ts  reference HTTP server for any box (GET list/spec, PUT upload)
+scripts/builds/    data-fed spec generators (e.g. glm-quota)
+app/               Android module (Kotlin, RemoteViews, no Compose, no AndroidX UI)
+releases/          built APKs (gitignored)
 ```
 
-Routes live on zo.space, not in this repo: `/api/widgets` (index), `/api/widgets/:slug` (spec, with
-ETag → 304).
+The `zo.space /api/widgets` routes still point at this repo's `specs/` directory.

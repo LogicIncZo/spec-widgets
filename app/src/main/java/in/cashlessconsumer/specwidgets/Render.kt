@@ -1,4 +1,4 @@
-package `in`.cashlessconsumer.zowidgets
+package `in`.cashlessconsumer.specwidgets
 
 import android.graphics.Bitmap
 import android.graphics.Canvas

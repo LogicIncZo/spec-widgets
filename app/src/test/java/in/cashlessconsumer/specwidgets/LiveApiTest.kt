@@ -1,21 +1,21 @@
-package `in`.cashlessconsumer.zowidgets
+package `in`.cashlessconsumer.specwidgets
 
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
- * End-to-end check against a running Zo space: the app's own HTTP client, real JSON.
- * Skipped unless ZO_WIDGET_TEST_URL is set, e.g.
- *   ZO_WIDGET_TEST_URL=http://localhost:3099 ZO_WIDGET_TEST_TOKEN=$(cat specs/.token) ./gradlew test
+ * End-to-end check against a running widget-spec server: the app's own HTTP client, real JSON.
+ * Skipped unless WIDGET_TEST_URL is set, e.g.
+ *   WIDGET_TEST_URL=http://127.0.0.1:8787 WIDGET_TEST_TOKEN=$(cat specs/.token) ./gradlew test
  */
 class LiveApiTest {
 
     @Test
     fun listAndFetchAgainstSpace() {
-        val base = System.getenv("ZO_WIDGET_TEST_URL").orEmpty()
-        assumeTrue("ZO_WIDGET_TEST_URL not set", base.isNotBlank())
-        val token = System.getenv("ZO_WIDGET_TEST_TOKEN").orEmpty()
+        val base = System.getenv("WIDGET_TEST_URL").orEmpty()
+        assumeTrue("WIDGET_TEST_URL not set", base.isNotBlank())
+        val token = System.getenv("WIDGET_TEST_TOKEN").orEmpty()
 
         val entries = WidgetApi.list(base, token)
         assertTrue("expected at least one widget from $base", entries.isNotEmpty())
@@ -28,8 +28,8 @@ class LiveApiTest {
 
     @Test
     fun wrongTokenIsRejected() {
-        val base = System.getenv("ZO_WIDGET_TEST_URL").orEmpty()
-        assumeTrue("ZO_WIDGET_TEST_URL not set", base.isNotBlank())
+        val base = System.getenv("WIDGET_TEST_URL").orEmpty()
+        assumeTrue("WIDGET_TEST_URL not set", base.isNotBlank())
         val rejected = try {
             WidgetApi.list(base, "definitely-not-the-token")
             false

@@ -1,4 +1,4 @@
-package `in`.cashlessconsumer.zowidgets
+package `in`.cashlessconsumer.specwidgets
 
 import org.json.JSONArray
 import org.json.JSONObject
@@ -27,7 +27,7 @@ sealed class Block {
 }
 
 /**
- * A widget rendered entirely from data: Zo writes the spec JSON, the phone draws it.
+ * A widget rendered entirely from data: a server or the on-phone editor writes the spec JSON, the phone draws it.
  *
  * Nothing here depends on Android, so the parser is unit-testable on the JVM.
  */

@@ -1,4 +1,4 @@
-package `in`.cashlessconsumer.zowidgets
+package `in`.cashlessconsumer.specwidgets
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

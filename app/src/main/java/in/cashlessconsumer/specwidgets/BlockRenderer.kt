@@ -1,4 +1,4 @@
-package `in`.cashlessconsumer.zowidgets
+package `in`.cashlessconsumer.specwidgets
 
 import android.app.PendingIntent
 import android.view.View
@@ -9,7 +9,7 @@ import android.widget.RemoteViews
  * block of N entries becomes N child views — no nesting, which RemoteViews cannot do.
  */
 object BlockRenderer {
-    const val PKG = "in.cashlessconsumer.zowidgets"
+    const val PKG = "in.cashlessconsumer.specwidgets"
 
     fun render(
         spec: WidgetSpec?,
@@ -19,7 +19,7 @@ object BlockRenderer {
     ): RemoteViews {
         val rv = RemoteViews(PKG, R.layout.widget_zo)
         rv.removeAllViews(R.id.body)
-        rv.setTextViewText(R.id.title, spec?.title ?: "Zo Widgets")
+        rv.setTextViewText(R.id.title, spec?.title ?: "Widget")
         rv.setOnClickPendingIntent(R.id.refresh_btn, refresh)
         rv.setOnClickPendingIntent(R.id.root, open ?: refresh)
 

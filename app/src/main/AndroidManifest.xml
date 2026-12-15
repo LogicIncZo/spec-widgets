@@ -22,12 +22,18 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".EditorActivity"
+            android:exported="false"
+            android:label="@string/editor_title"
+            android:windowSoftInputMode="adjustResize" />
+
         <receiver
-            android:name=".ZoWidgetProvider"
+            android:name=".SpecWidgetProvider"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="in.cashlessconsumer.zowidgets.REFRESH" />
+                <action android:name="in.cashlessconsumer.specwidgets.REFRESH" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

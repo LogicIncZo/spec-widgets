@@ -1,17 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Zo Widgets</string>
-    <string name="widget_desc">Widgets built by your Zo Computer — titles, numbers, bars and rows</string>
-    <string name="placeholder_title">Zo</string>
-    <string name="cfg_title">Zo Widgets</string>
-    <string name="cfg_intro">Every widget renders a spec that your Zo Computer serves from /api/widgets. Pick a slug here; Zo rewrites the spec and the widget follows on the next refresh.</string>
-    <string name="cfg_server_label">Zo server</string>
-    <string name="cfg_token_label">Widget token</string>
-    <string name="cfg_token_hint">ZO_WIDGET_TOKEN value</string>
-    <string name="cfg_load">Load widget list</string>
-    <string name="cfg_pick_label">Widget</string>
+    <string name="app_name">Spec Widgets</string>
+    <string name="widget_desc">Home-screen widgets built on your phone or fetched from your own server — titles, numbers, bars and rows</string>
+    <string name="placeholder_title">Widget</string>
+
+    <string name="cfg_title">Spec Widgets</string>
+    <string name="cfg_intro">Build a widget on this phone, or point the app at any server that serves widget specs — your own box behind opentunnel, a static host, anything.</string>
+    <string name="cfg_server_label">Base URL — GET {base}/widgets lists widgets, GET {base}/widgets/{slug} fetches one</string>
+    <string name="cfg_server_hint">https://widgets.your-tunnel.opentunnel.xyz</string>
+    <string name="cfg_token_label">Token (optional)</string>
+    <string name="cfg_token_hint">sent as X-Widget-Token and Authorization: Bearer</string>
+    <string name="cfg_load">Load server widgets</string>
+    <string name="cfg_pick_label">Widget for this home-screen instance (📱 = on this phone)</string>
+    <string name="cfg_new_local">New widget on phone</string>
+    <string name="cfg_edit_local">Edit / copy on phone</string>
     <string name="cfg_save">Save &amp; refresh</string>
-    <string name="cfg_idle">Not loaded yet.</string>
+    <string name="cfg_idle">Nothing loaded yet.</string>
+
+    <string name="editor_title">Widget on this phone</string>
+    <string name="editor_intro">Blocks are drawn top to bottom. Saving stores this widget on the phone only — no server needed.</string>
+    <string name="editor_slug_hint">slug (a-z, 0-9, hyphens) — optional, derived from title</string>
+    <string name="editor_title_hint">Title shown above the widget</string>
+    <string name="editor_tap_hint">Tap URL (optional, https://…)</string>
+    <string name="editor_add_block">Add block</string>
+    <string name="editor_preview">Preview</string>
+    <string name="editor_save">Save widget</string>
+    <string name="editor_upload">Upload to server</string>
+    <string name="editor_delete">Delete widget</string>
+
     <string name="bar_desc">progress bar</string>
-    <string name="cfg_need_token">Add a ZO_WIDGET_TOKEN in Zo Settings → Advanced first.</string>
 </resources>

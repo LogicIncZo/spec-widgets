@@ -27,10 +27,20 @@
             android:textColor="#8B949E" />
 
         <TextView
-            android:text="@string/cfg_server_label"
+            android:text="SERVER (OPTIONAL)"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.08"
+            android:textColor="#8B949E" />
+
+        <TextView
+            android:text="@string/cfg_server_label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
             android:textSize="11sp"
             android:textColor="#8B949E" />
 
@@ -42,13 +52,14 @@
             android:singleLine="true"
             android:textSize="13sp"
             android:textColor="#E6EDF3"
-            android:hint="https://cashlessconsumer.zo.space" />
+            android:hint="@string/cfg_server_hint" />
 
         <TextView
+            android:id="@+id/token_label"
             android:text="@string/cfg_token_label"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="12dp"
             android:textSize="11sp"
             android:textColor="#8B949E" />
 
@@ -66,14 +77,14 @@
             android:id="@+id/load"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="12dp"
             android:text="@string/cfg_load" />
 
         <TextView
             android:text="@string/cfg_pick_label"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="20dp"
             android:textSize="11sp"
             android:textColor="#8B949E" />
 
@@ -83,11 +94,32 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp" />
 
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/new_local"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/cfg_new_local" />
+
+            <Button
+                android:id="@+id/edit_local"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/cfg_edit_local" />
+        </LinearLayout>
+
         <Button
             android:id="@+id/save"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="14dp"
             android:text="@string/cfg_save" />
 
         <TextView

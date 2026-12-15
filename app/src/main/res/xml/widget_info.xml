@@ -7,6 +7,6 @@
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/widget_zo"
-    android:configure="in.cashlessconsumer.zowidgets.ConfigActivity"
+    android:configure="in.cashlessconsumer.specwidgets.ConfigActivity"
     android:description="@string/widget_desc"
     android:widgetCategory="home_screen" />
