@@ -1,11 +1,9 @@
 package `in`.cashlessconsumer.specwidgets
 
-import android.app.PendingIntent
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -13,16 +11,20 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.progressindicator.CircularProgressIndicator
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
@@ -31,7 +33,7 @@ import kotlin.concurrent.thread
 
 /**
  * On-phone widget builder. Edits a local spec: title, optional tap URL and a flat list of
- * blocks. Saving writes JSON into prefs; no server is involved unless the user taps Upload.
+ * blocks. Saving writes JSON into prefs; no server is involved unless the user uploads.
  */
 class EditorActivity : AppCompatActivity() {
 
@@ -42,70 +44,171 @@ class EditorActivity : AppCompatActivity() {
 
     private val drafts = mutableListOf<DraftBlock>()
     private var existingSlug: String? = null
+    private var dirty = false
+    private var building = false
+    private var uploading = false
 
-    private lateinit var promptInput: EditText
-    private lateinit var slugInput: EditText
-    private lateinit var titleInput: EditText
-    private lateinit var tapInput: EditText
+    private val previewHandler = Handler(Looper.getMainLooper())
+    private val previewRunnable = Runnable { updatePreview() }
+
+    private lateinit var toolbar: MaterialToolbar
+    private lateinit var promptCard: View
+    private lateinit var promptWrap: TextInputLayout
+    private lateinit var promptInput: TextInputEditText
+    private lateinit var aiBtn: MaterialButton
+    private lateinit var aiProgress: CircularProgressIndicator
+    private lateinit var titleWrap: TextInputLayout
+    private lateinit var slugWrap: TextInputLayout
+    private lateinit var tapWrap: TextInputLayout
+    private lateinit var titleInput: TextInputEditText
+    private lateinit var slugInput: TextInputEditText
+    private lateinit var tapInput: TextInputEditText
     private lateinit var blocksContainer: LinearLayout
     private lateinit var previewContainer: FrameLayout
-    private lateinit var status: TextView
+    private lateinit var scroll: ScrollView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_editor)
 
+        toolbar = findViewById(R.id.toolbar)
+        promptCard = findViewById(R.id.prompt_card)
+        promptWrap = findViewById(R.id.prompt_wrap)
         promptInput = findViewById(R.id.prompt_input)
-        slugInput = findViewById(R.id.slug_input)
+        aiBtn = findViewById(R.id.ai_btn)
+        aiProgress = findViewById(R.id.ai_progress)
+        titleWrap = findViewById(R.id.title_wrap)
+        slugWrap = findViewById(R.id.slug_wrap)
+        tapWrap = findViewById(R.id.tap_wrap)
         titleInput = findViewById(R.id.title_input)
+        slugInput = findViewById(R.id.slug_input)
         tapInput = findViewById(R.id.tap_input)
         blocksContainer = findViewById(R.id.blocks_container)
         previewContainer = findViewById(R.id.preview_container)
-        status = findViewById(R.id.status)
+        scroll = findViewById(R.id.scroll)
 
         existingSlug = intent?.getStringExtra(EXTRA_SLUG)?.takeIf { it.isNotBlank() }
         val saved = existingSlug?.let { Prefs.localSpec(this, it) }
         val draft = saved?.let { Drafts.parse(it, it) } ?: Draft(slug = existingSlug.orEmpty())
-        if (draft.blocks.isEmpty() && saved == null) {
-            draft.blocks += DraftBlock(type = "big", value = "", label = "")
-            draft.blocks += DraftBlock(type = "line", text = "")
-        }
         drafts.addAll(draft.blocks)
 
-        val toolbar = findViewById<MaterialToolbar>(R.id.toolbar)
         toolbar.title = getString(
             if (existingSlug != null) R.string.editor_title_edit else R.string.editor_title_new,
         )
-        toolbar.setNavigationOnClickListener { finish() }
+        toolbar.setNavigationOnClickListener { attemptClose() }
+        toolbar.inflateMenu(R.menu.menu_editor)
+        toolbar.menu.findItem(R.id.action_delete)?.isVisible = existingSlug != null
+        toolbar.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                R.id.action_upload -> {
+                    upload()
+                    true
+                }
+                R.id.action_delete -> {
+                    confirmDelete()
+                    true
+                }
+                else -> false
+            }
+        }
 
-        slugInput.setText(draft.slug)
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    attemptClose()
+                }
+            },
+        )
+
         titleInput.setText(draft.title)
+        slugInput.setText(draft.slug)
         tapInput.setText(draft.tapUrl)
-        if (existingSlug != null) {
+
+        promptCard.visibility = if (existingSlug == null) View.VISIBLE else View.GONE
+        if (existingSlug == null) {
+            slugWrap.visibility = View.GONE
+        } else {
             slugInput.isEnabled = false
-            slugInput.alpha = 0.6f
-            findViewById<MaterialButton>(R.id.delete_btn).visibility = View.VISIBLE
+            slugInput.alpha = 0.7f
+            slugWrap.helperText = getString(R.string.editor_slug_helper)
         }
 
-        findViewById<MaterialButton>(R.id.ai_btn).setOnClickListener { buildWithAi() }
-        findViewById<MaterialButton>(R.id.add_block).setOnClickListener {
-            drafts += DraftBlock(type = "line", text = "")
-            renderBlocks()
+        addWatcher(titleInput) {
+            titleWrap.error = null
+            markDirty()
+            schedulePreview()
         }
-        findViewById<MaterialButton>(R.id.preview_btn).setOnClickListener { preview() }
+        addWatcher(slugInput) {
+            slugWrap.error = null
+            markDirty()
+            schedulePreview()
+        }
+        addWatcher(tapInput) {
+            tapWrap.error = null
+            markDirty()
+            schedulePreview()
+        }
+        addWatcher(promptInput) {
+            promptWrap.error = null
+        }
+
+        aiBtn.setOnClickListener { buildWithAi() }
+        findViewById<MaterialButton>(R.id.add_block).setOnClickListener { showAddBlockDialog() }
         findViewById<MaterialButton>(R.id.save_btn).setOnClickListener { save() }
-        findViewById<MaterialButton>(R.id.delete_btn).setOnClickListener { confirmDelete() }
-        findViewById<MaterialButton>(R.id.upload_btn).setOnClickListener { upload() }
 
         renderBlocks()
+        updatePreview()
+        dirty = false
+    }
+
+    override fun onDestroy() {
+        previewHandler.removeCallbacks(previewRunnable)
+        super.onDestroy()
+    }
+
+    private fun markDirty() {
+        dirty = true
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
+    private fun addWatcher(edit: android.widget.EditText, after: (String) -> Unit) {
+        edit.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) = after(s?.toString().orEmpty())
+        })
+    }
+
     private fun renderBlocks() {
         blocksContainer.removeAllViews()
+        if (drafts.isEmpty()) {
+            blocksContainer.addView(
+                TextView(this).apply {
+                    text = getString(R.string.editor_blocks_empty)
+                    textSize = 14f
+                    setTextColor(getColor(R.color.md_on_surface_variant))
+                    setPadding(0, dp(12), 0, dp(4))
+                },
+            )
+            return
+        }
         drafts.forEachIndexed { i, b -> blocksContainer.addView(buildBlockRow(i, b)) }
     }
+
+    private fun blockTypeLabel(type: String): String = when (type) {
+        "big" -> getString(R.string.block_type_big)
+        "line" -> getString(R.string.block_type_line)
+        "progress" -> getString(R.string.block_type_progress)
+        "rows" -> getString(R.string.block_type_rows)
+        "divider" -> getString(R.string.block_type_divider)
+        "note" -> getString(R.string.block_type_note)
+        else -> type
+    }
+
+    private fun toneLabel(tone: Tone): String =
+        tone.name.lowercase().replaceFirstChar { it.uppercase() }
 
     private fun buildBlockRow(index: Int, b: DraftBlock): View {
         val card = MaterialCardView(this).apply {
@@ -124,11 +227,14 @@ class EditorActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        val typeLabels = Drafts.TYPES.map { blockTypeLabel(it) }
         val typeDropdown = materialDropdown(
-            getString(R.string.editor_type_hint), Drafts.TYPES, b.type,
+            getString(R.string.editor_type_hint), typeLabels, blockTypeLabel(b.type),
         ) { picked ->
-            if (picked != b.type) {
-                b.type = picked
+            val typeIndex = typeLabels.indexOf(picked).coerceAtLeast(0)
+            val pickedType = Drafts.TYPES.getOrElse(typeIndex) { b.type }
+            if (pickedType != b.type) {
+                b.type = pickedType
                 b.value = ""
                 b.label = ""
                 b.text = ""
@@ -136,30 +242,40 @@ class EditorActivity : AppCompatActivity() {
                 b.bold = false
                 b.rowsText = ""
                 b.tone = Tone.DEFAULT
+                markDirty()
                 renderBlocks()
+                schedulePreview()
             }
         }
         header.addView(typeDropdown, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        header.addView(iconButton(R.drawable.ic_arrow_upward, "Move up") {
+        header.addView(iconButton(R.drawable.ic_arrow_upward, getString(R.string.editor_move_up)) {
             if (index > 0) {
                 val t = drafts[index - 1]
                 drafts[index - 1] = drafts[index]
                 drafts[index] = t
+                markDirty()
                 renderBlocks()
+                schedulePreview()
             }
-        })
-        header.addView(iconButton(R.drawable.ic_arrow_downward, "Move down") {
+        }.apply { isEnabled = index > 0 })
+        header.addView(iconButton(R.drawable.ic_arrow_downward, getString(R.string.editor_move_down)) {
             if (index < drafts.size - 1) {
                 val t = drafts[index + 1]
                 drafts[index + 1] = drafts[index]
                 drafts[index] = t
+                markDirty()
                 renderBlocks()
+                schedulePreview()
             }
-        })
-        header.addView(iconButton(R.drawable.ic_close, "Remove block") {
-            drafts.removeAt(index)
-            renderBlocks()
+        }.apply { isEnabled = index < drafts.size - 1 })
+        header.addView(iconButton(R.drawable.ic_close, getString(R.string.editor_remove_block)) {
+            if (index in drafts.indices) {
+                drafts.removeAt(index)
+                markDirty()
+                renderBlocks()
+                schedulePreview()
+            }
         })
         content.addView(header)
 
@@ -171,33 +287,59 @@ class EditorActivity : AppCompatActivity() {
             )
         }
 
+        fun edited(update: (String) -> Unit): (String) -> Unit = { value ->
+            update(value)
+            markDirty()
+            schedulePreview()
+        }
+
         when (b.type) {
             "big" -> {
-                addField(textField("Big value (max 24 chars)", b.value) { b.value = it })
-                addField(textField("Label (optional)", b.label) { b.label = it })
+                addField(textField(getString(R.string.block_big_value), b.value, onChange = edited { b.value = it }))
+                addField(textField(getString(R.string.block_label_optional), b.label, onChange = edited { b.label = it }))
             }
             "line" -> {
-                addField(textField("Text", b.text) { b.text = it })
-                addField(toneRow(b) { checked -> b.bold = checked })
+                addField(textField(getString(R.string.block_text), b.text, onChange = edited { b.text = it }))
+                addField(toneRow(b) { checked ->
+                    b.bold = checked
+                    markDirty()
+                    schedulePreview()
+                })
             }
             "progress" -> {
-                addField(textField("Label", b.label) { b.label = it })
-                addField(textField("Value 0–100", b.pct, InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL) { b.pct = it })
-                addField(textField("Right-hand text (optional)", b.text) { b.text = it })
+                addField(textField(getString(R.string.block_progress_label), b.label, onChange = edited { b.label = it }))
+                addField(
+                    textField(
+                        getString(R.string.block_progress_value),
+                        b.pct,
+                        InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL,
+                        onChange = edited { b.pct = it },
+                    ),
+                )
+                addField(textField(getString(R.string.block_progress_right), b.text, onChange = edited { b.text = it }))
                 addField(toneRow(b, null))
             }
             "rows" -> {
-                addField(textField("One row per line:  key = value   (optionally end with  | warn)", b.rowsText, multiline = true) { b.rowsText = it })
+                addField(
+                    textField(
+                        getString(R.string.block_rows_text),
+                        b.rowsText,
+                        multiline = true,
+                        onChange = edited { b.rowsText = it },
+                    ),
+                )
             }
             "divider" -> {
-                addField(TextView(this).apply {
-                    text = "— hairline —"
-                    setTextColor(0xFF8B949E.toInt())
-                    setPadding(0, dp(6), 0, 0)
-                })
+                addField(
+                    TextView(this).apply {
+                        text = getString(R.string.block_divider_hint)
+                        setTextColor(getColor(R.color.md_on_surface_variant))
+                        setPadding(0, dp(6), 0, 0)
+                    },
+                )
             }
             "note" -> {
-                addField(textField("Note text", b.text) { b.text = it })
+                addField(textField(getString(R.string.block_note_text), b.text, onChange = edited { b.text = it }))
                 addField(toneRow(b, null))
             }
         }
@@ -220,7 +362,11 @@ class EditorActivity : AppCompatActivity() {
             et.gravity = Gravity.TOP or Gravity.START
         }
         et.setText(value)
-        et.addTextChangedListener(simpleWatcher { onChange(it) })
+        et.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) = onChange(s?.toString().orEmpty())
+        })
         til.addView(
             et,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
@@ -266,12 +412,15 @@ class EditorActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val toneIndex = b.tone.ordinal.coerceIn(0, Drafts.TONES.size - 1)
+        val toneLabels = Tone.values().map { toneLabel(it) }
+        val toneIndex = b.tone.ordinal.coerceIn(0, toneLabels.size - 1)
         val dropdown = materialDropdown(
-            getString(R.string.editor_tone_hint), Drafts.TONES, Drafts.TONES[toneIndex],
+            getString(R.string.editor_tone_hint), toneLabels, toneLabels[toneIndex],
         ) { picked ->
-            val idx = Drafts.TONES.indexOf(picked).coerceAtLeast(0)
-            b.tone = Tone.values()[idx.coerceIn(0, Tone.values().size - 1)]
+            val idx = toneLabels.indexOf(picked).coerceAtLeast(0)
+            b.tone = Tone.values().getOrElse(idx) { Tone.DEFAULT }
+            markDirty()
+            schedulePreview()
         }
         row.addView(dropdown, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (bold != null) {
@@ -289,12 +438,6 @@ class EditorActivity : AppCompatActivity() {
         return row
     }
 
-    private fun simpleWatcher(onChange: (String) -> Unit) = object : TextWatcher {
-        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-        override fun afterTextChanged(s: Editable?) = onChange(s?.toString().orEmpty())
-    }
-
     private fun currentDraft(slugOverride: String? = null): Draft = Draft(
         slug = slugOverride ?: slugInput.text.toString().trim(),
         title = titleInput.text.toString().trim(),
@@ -303,16 +446,78 @@ class EditorActivity : AppCompatActivity() {
     )
 
     private fun resolvedSlug(): String {
-        val s = slugInput.text.toString().trim()
-        if (s.isNotEmpty()) return s
+        if (existingSlug != null) return slugInput.text.toString().trim()
         val generated = Drafts.slugify(titleInput.text.toString())
         slugInput.setText(generated)
         return generated
     }
 
+    private fun schedulePreview() {
+        previewHandler.removeCallbacks(previewRunnable)
+        previewHandler.postDelayed(previewRunnable, 250)
+    }
+
+    private fun previewPlaceholder(textRes: Int): TextView =
+        TextView(this).apply {
+            text = getString(textRes)
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(getColor(R.color.md_on_surface_variant))
+            setPadding(dp(12), dp(20), dp(12), dp(20))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+            )
+        }
+
+    private fun updatePreview() {
+        previewHandler.removeCallbacks(previewRunnable)
+        val title = titleInput.text.toString().trim()
+        val tap = tapInput.text.toString().trim()
+        val rawSlug = if (existingSlug != null) slugInput.text.toString().trim() else title
+        val slug = Drafts.slugify(rawSlug.ifBlank { "preview" })
+        val draft = Draft(slug = slug, title = title, tapUrl = tap, blocks = drafts)
+        val json = try {
+            Drafts.toJson(draft)
+        } catch (e: IllegalArgumentException) {
+            null
+        }
+        val spec = json?.let { WidgetSpecParser.tryParse(it, slug) }
+        previewContainer.removeAllViews()
+        if (spec == null) {
+            previewContainer.addView(previewPlaceholder(R.string.editor_preview_empty))
+            return
+        }
+        try {
+            val rv = BlockRenderer.render(spec, "", null, null)
+            rv.apply(this, previewContainer)
+        } catch (e: Exception) {
+            previewContainer.removeAllViews()
+            previewContainer.addView(previewPlaceholder(R.string.editor_preview_empty))
+        }
+    }
+
+    private fun showAddBlockDialog() {
+        val types = Drafts.TYPES
+        val labels = types.map { blockTypeLabel(it) }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.editor_add_block_title)
+            .setItems(labels) { _, which ->
+                drafts += DraftBlock(type = types.getOrElse(which) { "line" })
+                markDirty()
+                renderBlocks()
+                updatePreview()
+                scroll.post { scroll.smoothScrollTo(0, blocksContainer.bottom) }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private fun refreshAll() {
-        val mgr = AppWidgetManager.getInstance(this)
-        val ids = mgr.getAppWidgetIds(ComponentName(this, SpecWidgetProvider::class.java))
+        val mgr = android.appwidget.AppWidgetManager.getInstance(this)
+        val ids = mgr.getAppWidgetIds(
+            android.content.ComponentName(this, SpecWidgetProvider::class.java),
+        )
         SpecWidgetProvider().onUpdate(this, mgr, ids)
     }
 
@@ -326,23 +531,28 @@ class EditorActivity : AppCompatActivity() {
             .put("density", dm.density.toDouble())
             .put("density_dpi", dm.densityDpi)
         return JSONObject()
-            .put("device", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
-            .put("device_model", Build.MODEL)
-            .put("device_manufacturer", Build.MANUFACTURER)
-            .put("android", Build.VERSION.RELEASE)
+            .put("device", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim())
+            .put("device_model", android.os.Build.MODEL)
+            .put("device_manufacturer", android.os.Build.MANUFACTURER)
+            .put("android", android.os.Build.VERSION.RELEASE)
             .put("screen", screen)
             .toString()
     }
 
     private fun buildWithAi() {
+        if (building) return
         val prompt = promptInput.text.toString().trim()
         if (prompt.isEmpty()) {
-            status.text = "describe the widget first"
+            promptWrap.error = getString(R.string.editor_ai_need_prompt)
+            promptInput.requestFocus()
             return
         }
+        promptWrap.error = null
         val base = Prefs.baseUrl(this)
         if (base.isBlank()) {
-            status.text = "set a server URL in Settings first"
+            snack(getString(R.string.editor_ai_need_server), getString(R.string.menu_settings)) {
+                startActivity(Intent(this, SettingsActivity::class.java))
+            }
             return
         }
         val slug = (existingSlug ?: slugInput.text.toString().trim())
@@ -352,8 +562,11 @@ class EditorActivity : AppCompatActivity() {
             .put("metadata", JSONObject(phoneMetadata()))
             .apply { if (slug.isNotEmpty()) put("slug", slug) }
             .toString()
-        status.text = "asking the agent…"
         val token = Prefs.token(this)
+        building = true
+        aiBtn.isEnabled = false
+        aiBtn.text = getString(R.string.editor_ai_building)
+        aiProgress.visibility = View.VISIBLE
         thread(name = "spec-widget-build") {
             try {
                 val raw = WidgetApi.buildRaw(base, token, body)
@@ -364,13 +577,25 @@ class EditorActivity : AppCompatActivity() {
                 val finalSlug = built.slug.ifEmpty { draft.slug }
                 val finalDraft = draft.copy(slug = finalSlug)
                 runOnUiThread {
+                    building = false
+                    aiBtn.isEnabled = true
+                    aiBtn.text = getString(R.string.editor_ai_build)
+                    aiProgress.visibility = View.GONE
                     applyDraft(finalDraft)
                     val by = if (built.model.isBlank()) "agent" else built.model
-                    status.text = "built by $by — review, then Save"
+                    snack(getString(R.string.editor_ai_success, by))
                 }
             } catch (e: Exception) {
-                val msg = "build failed: ${e.message ?: "request failed"}"
-                runOnUiThread { status.text = msg }
+                runOnUiThread {
+                    building = false
+                    aiBtn.isEnabled = true
+                    aiBtn.text = getString(R.string.editor_ai_build)
+                    aiProgress.visibility = View.GONE
+                    snack(
+                        getString(R.string.editor_ai_failed, e.message ?: "request failed"),
+                        getString(R.string.action_retry),
+                    ) { buildWithAi() }
+                }
             }
         }
     }
@@ -381,96 +606,116 @@ class EditorActivity : AppCompatActivity() {
         tapInput.setText(draft.tapUrl)
         drafts.clear()
         drafts.addAll(draft.blocks)
+        markDirty()
         renderBlocks()
-    }
-
-    private fun preview() {
-        val draft = currentDraft(slugOverride = resolvedSlug().let { if (Drafts.validSlug(it)) it else "preview" })
-        try {
-            val json = Drafts.toJson(draft)
-            val spec = WidgetSpecParser.tryParse(json, draft.slug) ?: throw IllegalArgumentException("spec did not parse")
-            val refresh = PendingIntent.getBroadcast(
-                this, 0,
-                Intent(this, SpecWidgetProvider::class.java).setAction(SpecWidgetProvider.ACTION_REFRESH),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            val rv = BlockRenderer.render(spec, "preview", refresh, null)
-            previewContainer.removeAllViews()
-            rv.apply(this, previewContainer)
-            status.text = "preview updated"
-        } catch (e: IllegalArgumentException) {
-            status.text = e.message ?: "invalid spec"
-        }
+        updatePreview()
     }
 
     private fun save() {
         val slug = resolvedSlug()
         if (!Drafts.validSlug(slug)) {
-            status.text = "slug must be lowercase letters, digits and hyphens (max 48)"
+            snack(getString(R.string.editor_invalid_slug))
             return
         }
         if (existingSlug == null && Prefs.localSpec(this, slug) != null) {
-            status.text = "a local widget with slug '$slug' already exists — pick another"
+            snack(getString(R.string.editor_slug_exists))
             return
         }
         val json = try {
             Drafts.toJson(currentDraft(slugOverride = slug))
         } catch (e: IllegalArgumentException) {
-            status.text = e.message ?: "invalid spec"
+            snack(e.message ?: "invalid spec")
             return
         }
         Prefs.saveLocalSpec(this, slug, json)
         existingSlug = slug
         refreshAll()
+        dirty = false
         setResult(RESULT_OK, Intent().putExtra(EXTRA_RESULT_SLUG, slug))
-        status.text = "saved on this phone"
+        Toast.makeText(this, R.string.editor_saved, Toast.LENGTH_SHORT).show()
         finish()
     }
 
     private fun upload() {
+        if (uploading) return
         val base = Prefs.baseUrl(this)
         if (base.isBlank()) {
-            status.text = "set a server URL in Settings first"
+            snack(getString(R.string.msg_set_server_first), getString(R.string.menu_settings)) {
+                startActivity(Intent(this, SettingsActivity::class.java))
+            }
             return
         }
         val slug = resolvedSlug()
+        if (!Drafts.validSlug(slug)) {
+            snack(getString(R.string.editor_invalid_slug))
+            return
+        }
         val json = try {
             Drafts.toJson(currentDraft(slugOverride = slug))
         } catch (e: IllegalArgumentException) {
-            status.text = e.message ?: "invalid spec"
+            snack(e.message ?: "invalid spec")
             return
         }
-        status.text = "uploading…"
+        uploading = true
+        toolbar.menu.findItem(R.id.action_upload)?.isEnabled = false
+        snack(getString(R.string.editor_uploading))
         thread(name = "spec-widget-upload") {
-            val msg = try {
+            try {
                 WidgetApi.putRaw(base, Prefs.token(this), slug, json)
-                "uploaded to $base"
+                runOnUiThread {
+                    uploading = false
+                    toolbar.menu.findItem(R.id.action_upload)?.isEnabled = true
+                    snack(getString(R.string.editor_uploaded, base))
+                }
             } catch (e: Exception) {
-                "upload failed: ${e.message ?: "request failed"}"
+                runOnUiThread {
+                    uploading = false
+                    toolbar.menu.findItem(R.id.action_upload)?.isEnabled = true
+                    snack(
+                        getString(R.string.editor_upload_failed, e.message ?: "request failed"),
+                        getString(R.string.action_retry),
+                    ) { upload() }
+                }
             }
-            runOnUiThread { status.text = msg }
         }
     }
 
     private fun confirmDelete() {
         val slug = existingSlug ?: return
         MaterialAlertDialogBuilder(this)
-            .setTitle("Delete widget?")
-            .setMessage("Delete '$slug' from this phone?")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Delete") { _, _ ->
+            .setTitle(R.string.editor_delete_title)
+            .setMessage(getString(R.string.editor_delete_message, slug))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.editor_delete_confirm) { _, _ ->
                 Prefs.deleteLocalSpec(this, slug)
                 clearBindings(slug)
                 refreshAll()
+                dirty = false
                 setResult(RESULT_OK, Intent().putExtra(EXTRA_RESULT_SLUG, ""))
                 finish()
             }
             .show()
     }
 
+    private fun attemptClose() {
+        if (!dirty) {
+            finish()
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.editor_discard_title)
+            .setMessage(R.string.editor_discard_message)
+            .setNegativeButton(R.string.editor_keep_editing, null)
+            .setPositiveButton(R.string.editor_discard_confirm) { _, _ ->
+                dirty = false
+                finish()
+            }
+            .show()
+    }
+
     private fun clearBindings(slug: String) {
-        val mgr = AppWidgetManager.getInstance(this)
-        for (id in mgr.getAppWidgetIds(ComponentName(this, SpecWidgetProvider::class.java))) {
+        val mgr = android.appwidget.AppWidgetManager.getInstance(this)
+        for (id in mgr.getAppWidgetIds(android.content.ComponentName(this, SpecWidgetProvider::class.java))) {
             if (Prefs.slug(this, id) == slug && Prefs.source(this, id) == Prefs.SOURCE_LOCAL) {
                 Prefs.clear(this, id)
             }
@@ -479,5 +724,11 @@ class EditorActivity : AppCompatActivity() {
             Prefs.saveDefaultSlug(this, "")
             Prefs.saveDefaultSource(this, "")
         }
+    }
+
+    private fun snack(message: String, action: String? = null, onAction: (() -> Unit)? = null) {
+        val bar = Snackbar.make(findViewById(android.R.id.content), message, Snackbar.LENGTH_LONG)
+        if (action != null && onAction != null) bar.setAction(action) { onAction() }
+        bar.show()
     }
 }

@@ -129,7 +129,18 @@ object Prefs {
     /** Last remote widget list, so the config screen is populated before the network answers. */
     fun listCache(ctx: Context): String? = plain(ctx).getString("list_json", null)
 
-    fun saveList(ctx: Context, json: String) = plain(ctx).edit().putString("list_json", json).apply()
+    fun listSyncedAt(ctx: Context): Long = plain(ctx).getLong("list_synced_at", 0L)
+
+    fun clearListCache(ctx: Context) {
+        plain(ctx).edit().remove("list_json").remove("list_synced_at").apply()
+    }
+
+    fun saveList(ctx: Context, json: String) {
+        plain(ctx).edit()
+            .putString("list_json", json)
+            .putLong("list_synced_at", System.currentTimeMillis())
+            .apply()
+    }
 
     /** Last automatic update check timestamp (epoch ms). */
     fun lastUpdateCheck(ctx: Context): Long = plain(ctx).getLong("last_update_check", 0L)

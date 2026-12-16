@@ -14,14 +14,15 @@ object BlockRenderer {
     fun render(
         spec: WidgetSpec?,
         footer: String,
-        refresh: PendingIntent,
+        refresh: PendingIntent?,
         open: PendingIntent?,
     ): RemoteViews {
         val rv = RemoteViews(PKG, R.layout.widget_zo)
         rv.removeAllViews(R.id.body)
         rv.setTextViewText(R.id.title, spec?.title ?: "Widget")
-        rv.setOnClickPendingIntent(R.id.refresh_btn, refresh)
-        rv.setOnClickPendingIntent(R.id.root, open ?: refresh)
+        val click = open ?: refresh
+        if (refresh != null) rv.setOnClickPendingIntent(R.id.refresh_btn, refresh)
+        if (click != null) rv.setOnClickPendingIntent(R.id.root, click)
 
         if (spec == null) {
             rv.addView(R.id.body, big("—", "no widget data yet"))
