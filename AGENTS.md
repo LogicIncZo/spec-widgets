@@ -16,6 +16,12 @@ means a fresh install; old installs are a separate app).
   so version/updated_at are stamped and block limits enforced.
 - Reference server: `bun scripts/server.ts --port 8787 --dir specs --token …` (GET list/spec, PUT
   upload, DELETE). Meant to sit behind opentunnel.
+- Prompt→widget: `POST /build` runs `opencode run --standalone --auto --format json` from the repo
+  (so `.opencode/skills/spec-widgets/SKILL.md` is discovered; also symlinked at
+  `~/.config/opencode/skills/spec-widgets` and `/home/workspace/Skills/spec-widgets`). Phone posts
+  `{prompt, metadata:{device_model, screen:{width_px,height_px,width_dp,height_dp,density,...}}}`.
+  Default model is OpenCode's configured default (currently `kilo/deepseek/deepseek-v4.1-flash-1214`;
+  override with `SPEC_WIDGETS_MODEL` or request `model`). Timeout `WIDGET_BUILD_TIMEOUT_MS` (170 s).
 - Routes: `zo.space /api/widgets` and `/api/widgets/:slug` (Hono, `node:fs`, `SPECS` points at
   `/home/workspace/Projects/spec-widgets/specs`). Edit them with the space tools, not files.
 - `specs/.token` is gitignored. Never echo it into a chat, commit, public page or log.
@@ -55,5 +61,5 @@ WIDGET_TEST_URL=http://127.0.0.1:8791 WIDGET_TEST_TOKEN=<tok> \
 ## Release
 
 `make apk` → `releases/spec-widgets-latest.apk` (optionally copy to
-`releases/spec-widgets-0.2.0.apk` and sync with `zopub sync spec-widgets releases/`). Bump
+`releases/spec-widgets-0.3.0.apk` and sync with `zopub sync spec-widgets releases/`). Bump
 `versionCode`/`versionName` in `app/build.gradle.kts` when the renderer or block set changes.

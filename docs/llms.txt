@@ -1,13 +1,13 @@
 # spec-widgets
 
-> Android home-screen widget host for a small JSON block language. Specs can be built in the phone's own editor, or served from any HTTPS server (reference server + OpenTunnel included).
+> Android home-screen widget host for a small JSON block language. Specs can be built from a plain prompt on the phone (OpenCode + bundled spec-widgets skill), edited in the phone's own editor, or served from any HTTPS server (reference server + OpenTunnel included).
 
 ## Agent brief
 - [AGENTS.md](https://logicinczo.github.io/spec-widgets/AGENTS.md): Copy-paste brief for a coding agent — install OpenTunnel if needed, start `scripts/server.ts`, create a demo widget, expose a route, verify locally and publicly, print base URL + token.
 
 ## Docs
 - [Landing](https://logicinczo.github.io/spec-widgets/): overview, block language, quick starts.
-- [Setup guide](https://logicinczo.github.io/spec-widgets/setup.html): APK install, on-phone builder, self-hosting with OpenTunnel, API contract, limits.
+- [Setup guide](https://logicinczo.github.io/spec-widgets/setup.html): APK install, prompt-to-widget with OpenCode (POST /build + skill), on-phone builder, self-hosting with OpenTunnel, API contract, limits.
 - [Agent setup](https://logicinczo.github.io/spec-widgets/agents.html): prompts for OpenCode, Hermes Agent, Claude Code, Codex.
 
 ## Source

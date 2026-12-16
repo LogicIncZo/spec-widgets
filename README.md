@@ -5,11 +5,14 @@ Docs & agent setup: https://logicinczo.github.io/spec-widgets/ · [setup guide](
 Android home-screen widget host for a small **JSON widget-spec language**. Same idea as Claude's
 widgets: a block language drawn natively on the phone — with no dependency on Zo.
 
-Two ways a widget gets its spec:
+Three ways a widget gets its spec:
 
-1. **Built on the phone.** The app has a block editor (big, line, progress, rows, divider, note).
+1. **Prompt → widget on the phone.** Describe the widget in the editor; the app sends `POST {base}/build`
+   with the prompt plus phone metadata (device model, Android version, screen size/density). The reference
+   server runs OpenCode with the bundled `spec-widgets` skill and returns a spec (and stores it).
+2. **Built by hand on the phone.** The app has a block editor (big, line, progress, rows, divider, note).
    Saved specs live on the phone under `local_spec_<slug>` in prefs. No server, no account.
-2. **Fetched from any server.** Point the setup screen at a base URL (a self-hosted box behind
+3. **Fetched from any server.** Point the setup screen at a base URL (a self-hosted box behind
    [opentunnel](https://opentunnel.xyz), a static host, or `https://cashlessconsumer.zo.space/api`).
    The app reads `GET {base}/widgets` and `GET {base}/widgets/{slug}`.
 
@@ -41,6 +44,7 @@ specs/<slug>.json ──► GET {base}/widgets/<slug> ──► phone widget (Re
 | `GET {base}/widgets` | `{"widgets":[{"slug":"hello","title":"Hello"}]}` |
 | `GET {base}/widgets/{slug}` | one spec JSON (below) |
 | `PUT {base}/widgets/{slug}` | optional; *Upload to server* in the editor sends the spec here |
+| `POST {base}/build` | `{prompt, metadata?, slug?, model?, save?}` → `{ok, slug, version, model, spec}` via OpenCode + the `spec-widgets` skill |
 
 - Slug: `[a-z0-9][a-z0-9-]{0,47}`.
 - Token is optional. When set, the app sends it as `X-Widget-Token` **and**
@@ -52,6 +56,8 @@ specs/<slug>.json ──► GET {base}/widgets/<slug> ──► phone widget (Re
 A reference server is included:
 
 ```bash
+mkdir -p ~/.config/opencode/skills                                   # install the skill for OpenCode
+ln -sfn "$PWD/.opencode/skills/spec-widgets" ~/.config/opencode/skills/spec-widgets
 bun scripts/server.ts --port 8787 --dir specs --token "$(openssl rand -base64 24)"
 # expose it on your tunnel (same shape as the Services/opentunnel README)
 opentunnel --profile <profile> route add widgets 8787   # check `opentunnel route --help`
@@ -103,6 +109,10 @@ bun scripts/widget.ts token                 # print, creating on first use
 | `note` | `text` (≤120), `tone` | small caption |
 
 - In the phone editor, rows are written one per line: `key = value`, optionally `| warn`.
+- Prompt builds: `spec-widgets/SKILL.md` defines the block contract and tells the model to use
+  the phone metadata (device model, `screen.width_dp` etc.) when choosing layout density.
+  `SPEC_WIDGETS_MODEL` (or `model` in the request) overrides OpenCode's default model; when unset
+  the server uses whatever `~/.config/opencode/opencode.json` sets as `model`.
 - `tone`: `default` · `muted` · `good` · `warn` · `bad`. A `progress` bar without a tone colours
   itself by value (≤50 good, ≤80 warn, above bad).
 - `tap_url`: `http`/`https` only; tapping the card opens it in the browser.

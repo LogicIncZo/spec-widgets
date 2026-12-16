@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.text.Editable
 import android.text.InputType
@@ -21,6 +22,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
+import org.json.JSONObject
 import kotlin.concurrent.thread
 
 /**
@@ -37,6 +39,7 @@ class EditorActivity : Activity() {
     private val drafts = mutableListOf<DraftBlock>()
     private var existingSlug: String? = null
 
+    private lateinit var promptInput: EditText
     private lateinit var slugInput: EditText
     private lateinit var titleInput: EditText
     private lateinit var tapInput: EditText
@@ -48,6 +51,7 @@ class EditorActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_editor)
 
+        promptInput = findViewById(R.id.prompt_input)
         slugInput = findViewById(R.id.slug_input)
         titleInput = findViewById(R.id.title_input)
         tapInput = findViewById(R.id.tap_input)
@@ -72,6 +76,8 @@ class EditorActivity : Activity() {
             slugInput.alpha = 0.6f
             findViewById<Button>(R.id.delete_btn).visibility = View.VISIBLE
         }
+
+        findViewById<Button>(R.id.ai_btn).setOnClickListener { buildWithAi() }
 
         findViewById<Button>(R.id.add_block).setOnClickListener {
             drafts += DraftBlock(type = "line", text = "")
@@ -240,6 +246,75 @@ class EditorActivity : Activity() {
         val mgr = AppWidgetManager.getInstance(this)
         val ids = mgr.getAppWidgetIds(ComponentName(this, SpecWidgetProvider::class.java))
         SpecWidgetProvider().onUpdate(this, mgr, ids)
+    }
+
+    private fun phoneMetadata(): String {
+        val dm = resources.displayMetrics
+        val screen = JSONObject()
+            .put("width_px", dm.widthPixels)
+            .put("height_px", dm.heightPixels)
+            .put("width_dp", (dm.widthPixels / dm.density).toInt())
+            .put("height_dp", (dm.heightPixels / dm.density).toInt())
+            .put("density", dm.density.toDouble())
+            .put("density_dpi", dm.densityDpi)
+        return JSONObject()
+            .put("device", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
+            .put("device_model", Build.MODEL)
+            .put("device_manufacturer", Build.MANUFACTURER)
+            .put("android", Build.VERSION.RELEASE)
+            .put("screen", screen)
+            .toString()
+    }
+
+    private fun buildWithAi() {
+        val prompt = promptInput.text.toString().trim()
+        if (prompt.isEmpty()) {
+            status.text = "describe the widget first"
+            return
+        }
+        val base = Prefs.baseUrl(this)
+        if (base.isBlank()) {
+            status.text = "set a server URL on the setup screen first"
+            return
+        }
+        val slug = (existingSlug ?: slugInput.text.toString().trim())
+            .takeIf { it.isNotEmpty() && Drafts.validSlug(it) } ?: ""
+        val body = JSONObject()
+            .put("prompt", prompt)
+            .put("metadata", JSONObject(phoneMetadata()))
+            .apply { if (slug.isNotEmpty()) put("slug", slug) }
+            .toString()
+        status.text = "asking the agent…"
+        val token = Prefs.token(this)
+        thread(name = "spec-widget-build") {
+            try {
+                val raw = WidgetApi.buildRaw(base, token, body)
+                val built = WidgetApi.parseBuild(raw)
+                    ?: throw IllegalArgumentException("agent response had no spec")
+                val draft = Drafts.parse(built.specJson, built.slug.ifEmpty { "widget" })
+                    ?: throw IllegalArgumentException("agent spec did not parse")
+                val finalSlug = built.slug.ifEmpty { draft.slug }
+                val finalDraft = draft.copy(slug = finalSlug)
+                runOnUiThread {
+                    applyDraft(finalDraft)
+                    val by = if (built.model.isBlank()) "agent" else built.model
+                    status.text = "built by $by — review, then Save"
+                }
+            } catch (e: Exception) {
+                val msg = "build failed: ${e.message ?: "request failed"}"
+                runOnUiThread { status.text = msg }
+            }
+        }
+    }
+
+    private fun applyDraft(draft: Draft) {
+        if (existingSlug == null) slugInput.setText(draft.slug)
+        titleInput.setText(draft.title)
+        tapInput.setText(draft.tapUrl)
+        drafts.clear()
+        drafts.addAll(draft.blocks)
+        renderBlocks()
+        preview()
     }
 
     private fun preview() {

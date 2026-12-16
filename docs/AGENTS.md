@@ -25,27 +25,33 @@ Follow the steps in order and run the verification commands. Report only what yo
    ```
    (Installed to `~/.local/bin` or similar — make sure it is on `PATH`.)
 
-2. **Get the repo and a token.**
+2. **Install the OpenCode skill (if `opencode` is installed).** The /build endpoint needs it.
+   ```bash
+   mkdir -p ~/.config/opencode/skills
+   ln -sfn "$PWD/.opencode/skills/spec-widgets" ~/.config/opencode/skills/spec-widgets   # repo-local .opencode/skills works as-is from the repo cwd
+   ```
+
+3. **Get the repo and a token.**
    ```bash
    # in the spec-widgets checkout
    bun scripts/widget.ts token        # creates specs/.token on first use and prints it
    ```
 
-3. **Start the server in the background.**
+4. **Start the server in the background.**
    ```bash
    PORT=8787
    nohup bun scripts/server.ts --port "$PORT" --dir specs > /tmp/spec-widgets-server.log 2>&1 &
    sleep 1
    ```
 
-4. **Verify the HTTP contract locally** (401 without token, 200 with).
+5. **Verify the HTTP contract locally** (401 without token, 200 with).
    ```bash
    TOKEN=$(cat specs/.token)
    curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:$PORT/widgets               # expect 401
    curl -s -H "X-Widget-Token: $TOKEN" http://127.0.0.1:$PORT/widgets | head -c 300; echo   # expect JSON
    ```
 
-5. **Create a demo widget.**
+6. **Create a demo widget.**
    ```bash
    cat > /tmp/demo.json <<'JSON'
 {
@@ -61,7 +67,7 @@ JSON
    curl -s -H "X-Widget-Token: $TOKEN" http://127.0.0.1:$PORT/widgets/demo | head -c 300; echo
    ```
 
-6. **Expose it with OpenTunnel.**
+7. **Expose it with OpenTunnel.**
    ```bash
    opentunnel status || true
    # if no tunnel exists yet:
@@ -72,12 +78,20 @@ JSON
    Wait for the certificate if needed (first `up` can take a minute; retry `opentunnel status` a few times).
    The tunnel hostname is `<tunnel-id>.opentunnel.xyz`; the route `widgets` becomes `https://widgets.<tunnel-id>.opentunnel.xyz`.
 
-7. **Verify the public URL.**
+8. **Verify the public URL.**
    ```bash
    TUNNEL_HOST=...   # tunnel-id.opentunnel.xyz from opentunnel status
    curl -s -o /dev/null -w '%{http_code}\n' https://widgets.$TUNNEL_HOST/widgets                # expect 401
    curl -s -H "X-Widget-Token: $TOKEN" https://widgets.$TUNNEL_HOST/widgets | head -c 300; echo  # expect 200 JSON
    ```
+
+9. **Verify the prompt builder (if OpenCode is available).**
+   ```bash
+   curl -s -m 180 -X POST http://127.0.0.1:$PORT/build \
+     -H "X-Widget-Token: $TOKEN" -H "Content-Type: application/json" \
+     -d '{"prompt":"a simple focus timer widget","metadata":{"device_model":"Pixel 8","screen":{"width_dp":412,"height_dp":915}},"save":false}' | head -c 300; echo
+   ```
+   Expect JSON with `ok:true` and a `spec` object. It may take ~10–30 s; skip if `opencode` is not installed.
 
 ## Report back
 
@@ -92,4 +106,4 @@ Finish with exactly these, plainly:
 
 ## Phone side (tell the operator)
 
-Install `spec-widgets-latest.apk` from https://github.com/LogicIncZo/spec-widgets/releases/latest/download/spec-widgets-latest.apk, drag a Spec Widgets widget onto the home screen, enter the base URL and token, tap **Load server widgets**, pick `demo`, then **Save & refresh**.
+Install `spec-widgets-latest.apk` from https://github.com/LogicIncZo/spec-widgets/releases/latest/download/spec-widgets-latest.apk, drag a Spec Widgets widget onto the home screen, enter the base URL and token. For a prompt-built widget: **New widget on phone** → type a prompt → **Generate widget with agent** → review → **Save widget**. To bind the demo: **Load server widgets**, pick `demo`, then **Save & refresh**.

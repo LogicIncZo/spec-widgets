@@ -25,7 +25,7 @@
     <h2>2 · Build a widget on the phone (no server)</h2>
     <ol>
       <li>Tap <em>New widget on phone</em>.</li>
-      <li>Pick a block type, fill the fields, reorder or delete. Rows are written one per line: <code>key = value</code>, optionally <code>| warn</code>.</li>
+      <li>Type a prompt in <em>Describe it — build with AI</em> and tap <em>Generate widget with agent</em> (needs a server running the OpenCode builder below), or add blocks by hand. Rows are written one per line: <code>key = value</code>, optionally <code>| warn</code>.</li>
       <li>Name the slug (lowercase letters, digits, hyphens), tap <em>Save on phone</em>.</li>
       <li>Back in the setup screen, pick the local widget and tap <em>Save &amp; refresh</em>.</li>
     </ol>
@@ -33,7 +33,27 @@
   </section>
 
   <section>
-    <h2>3 · Serve specs from your own box (OpenTunnel)</h2>
+    <h2>3 · Prompt → widget with OpenCode (on your box)</h2>
+    <p>The reference server exposes <code>POST {base}/build</code>. It runs <a href="https://opencode.ai">OpenCode</a> from the repo directory with the bundled <code>spec-widgets</code> skill, turns the phone's prompt into a spec, stores it, and returns it. The phone sends its prompt plus metadata — device model, Android version, and screen size in px/dp + density — so the agent can pick a layout that fits.</p>
+    <pre><code>git clone https://github.com/LogicIncZo/spec-widgets.git &amp;&amp; cd spec-widgets
+
+# make the skill visible to OpenCode everywhere (repo-local .opencode/skills is picked up when cwd=repo)
+mkdir -p ~/.config/opencode/skills
+ln -sfn "$PWD/.opencode/skills/spec-widgets" ~/.config/opencode/skills/spec-widgets
+
+# server must run from the repo dir so OpenCode discovers the project skill
+bun scripts/server.ts --port 8787 --dir specs</code></pre>
+    <p>Test the builder locally (takes ~10–30 s for the model call):</p>
+    <pre><code>curl -s -X POST http://127.0.0.1:8787/build \
+  -H "X-Widget-Token: $(cat specs/.token)" -H "Content-Type: application/json" \
+  -d '{"prompt":"gym tracker: 2 of 4 workouts, last Tue Push, streak 3 weeks",
+       "metadata":{"device_model":"Pixel 8","screen":{"width_dp":412,"height_dp":915,"density":2.6}}}' | jq</code></pre>
+    <p>On the phone: <em>New widget on phone</em> → type the prompt → <em>Generate widget with agent</em> → review the preview → <em>Save widget</em>. The generated spec is stored on the server under its slug and on the phone as a local copy.</p>
+    <p class="dim">Model: uses OpenCode's configured default model. Override per request with <code>"model":"provider/model"</code>, or for the whole server with <code>SPEC_WIDGETS_MODEL=provider/model</code>. Set <code>"save":false</code> to preview without writing to <code>specs/</code>. Timeout: <code>WIDGET_BUILD_TIMEOUT_MS</code> (default 170000).</p>
+  </section>
+
+  <section>
+    <h2>4 · Serve specs from your own box (OpenTunnel)</h2>
     <p><a href="https://opentunnel.xyz">OpenTunnel</a> gives a machine a blind TLS tunnel: a public <code>*.opentunnel.xyz</code> hostname, no inbound port, no account, TLS terminated on your box.</p>
     <pre><code># OpenTunnel CLI (once)
 curl -fsSL https://opentunnel.xyz/install | sh
@@ -64,7 +84,7 @@ curl -s -H "X-Widget-Token: $TOKEN" https://widgets.&lt;tunnel-id&gt;.opentunnel
   </section>
 
   <section>
-    <h2>4 · Publish or update a spec</h2>
+    <h2>5 · Publish or update a spec</h2>
     <p>Write a JSON file into <code>specs/</code> (or use the CLI, which validates, bumps <code>version</code> and stamps <code>updated_at</code>):</p>
     <pre><code>cat &gt; /tmp/demo.json &lt;&lt;'JSON'
 {
@@ -93,6 +113,7 @@ curl -s -H "X-Widget-Token: $(cat specs/.token)" https://widgets.&lt;tunnel-id&g
         <tr><td><code>GET {base}/widgets</code></td><td><code>{"widgets":[{"slug":"hello","title":"Hello"}]}</code></td></tr>
         <tr><td><code>GET {base}/widgets/{slug}</code></td><td>one spec JSON (<code>slug</code>, <code>title</code>, <code>blocks</code>, optional <code>tap_url</code>)</td></tr>
         <tr><td><code>PUT {base}/widgets/{slug}</code></td><td>optional — <em>Upload to server</em> in the phone editor sends the spec here</td></tr>
+        <tr><td><code>POST {base}/build</code></td><td><code>{"prompt":"…","metadata":{…},"slug":"optional","model":"optional","save":true}</code> → <code>{"ok":true,"slug":"…","version":1,"model":"…","spec":{…}}</code> — runs OpenCode + the <code>spec-widgets</code> skill; set <code>"save":false</code> to preview without storing</td></tr>
       </tbody>
     </table>
     <p>Token is optional; when set, the phone sends it as <code>X-Widget-Token</code> and <code>Authorization: Bearer …</code>. <code>base</code> may contain a path prefix. The reference server accepts <code>X-Widget-Token</code>, <code>X-Zo-Widget-Token</code>, <code>Authorization: Bearer</code>, <code>?key=</code>; also <code>DELETE /widgets/{slug}</code>.</p>

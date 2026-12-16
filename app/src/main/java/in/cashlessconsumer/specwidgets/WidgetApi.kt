@@ -10,6 +10,7 @@ import java.net.URL
  *   GET  {base}/widgets        → {"widgets":[{"slug":"…","title":"…"}]}
  *   GET  {base}/widgets/{slug} → one spec JSON
  *   PUT  {base}/widgets/{slug} → upload a spec built on the phone
+ *   POST {base}/build          → prompt → spec JSON (agent-backed, may take a while)
  *
  * The token is optional; when present it is sent as `X-Widget-Token` and `Authorization: Bearer`.
  */
@@ -37,14 +38,35 @@ object WidgetApi {
     fun putRaw(base: String, token: String?, slug: String, specJson: String): String =
         request("PUT", join(base, "/widgets/$slug"), token, specJson)
 
+    data class BuildResult(val slug: String, val model: String, val specJson: String)
+
+    fun buildRaw(base: String, token: String?, body: String): String =
+        request("POST", join(base, "/build"), token, body, readTimeoutMs = 180_000)
+
+    /** Parses the /build response; returns null when the server did not include a spec object. */
+    fun parseBuild(body: String): BuildResult? {
+        return try {
+            val o = JSONObject(body)
+            val spec = o.optJSONObject("spec") ?: return null
+            val slug = o.optString("slug").trim()
+            BuildResult(
+                slug = slug,
+                model = o.optString("model").trim(),
+                specJson = spec.toString(),
+            )
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private fun join(base: String, path: String) = base.trim().trimEnd('/') + path
 
-    private fun request(method: String, url: String, token: String?, body: String?): String {
+    private fun request(method: String, url: String, token: String?, body: String?, readTimeoutMs: Int = 10_000): String {
         val conn = URL(url).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = method
             conn.connectTimeout = 10_000
-            conn.readTimeout = 10_000
+            conn.readTimeout = readTimeoutMs
             val clean = token?.trim().orEmpty()
             if (clean.isNotEmpty()) {
                 conn.setRequestProperty("X-Widget-Token", clean)

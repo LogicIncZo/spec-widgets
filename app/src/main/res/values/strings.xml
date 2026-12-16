@@ -19,6 +19,8 @@
 
     <string name="editor_title">Widget on this phone</string>
     <string name="editor_intro">Blocks are drawn top to bottom. Saving stores this widget on the phone only — no server needed.</string>
+    <string name="editor_prompt_hint">e.g. “Gym tracker: 2 of 4 workouts this week, last was Tue Push, streak 3 weeks, tap opens my gym log”</string>
+    <string name="editor_ai_build">Generate widget with agent</string>
     <string name="editor_slug_hint">slug (a-z, 0-9, hyphens) — optional, derived from title</string>
     <string name="editor_title_hint">Title shown above the widget</string>
     <string name="editor_tap_hint">Tap URL (optional, https://…)</string>

@@ -18,7 +18,8 @@
 
 # if your default model is unavailable, pin one:
 opencode run --auto -m zenfree/hy4-flash-free "Read https://logicinczo.github.io/spec-widgets/AGENTS.md and follow it..."</code></pre>
-    <p class="dim">Prefer a fresh session so it does not inherit a project. The agent has shell access; <code>--auto</code> lets it run the curl/bun/opentunnel commands without prompting.</p>
+    <p class="dim">Prefer a fresh session so it does not inherit a project. The agent has shell access; <code>--auto</code> lets it run the curl/bun/opentunnel commands without prompting. The repo also ships the skill OpenCode uses for phone prompts: symlink <code>.opencode/skills/spec-widgets</code> into <code>~/.config/opencode/skills/spec-widgets</code>.</p>
+    <p>For prompt-to-widget builds, OpenCode uses the bundled skill at <code>.opencode/skills/spec-widgets/SKILL.md</code> (symlink it into <code>~/.config/opencode/skills/spec-widgets</code> to make it global). The reference server invokes <code>opencode run --standalone --auto --format json</code> from the repo so the skill is discovered.</p>
   </section>
 
   <section>
