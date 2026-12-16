@@ -85,4 +85,17 @@
     <string name="settings_test_ok">Connected — %1$d widget(s) cached.</string>
     <string name="settings_test_failed">Connection failed: %1$s</string>
     
+
+    <string name="menu_check_update">Check for updates</string>
+    <string name="update_available">Update available: v%1$s</string>
+    <string name="update_ready">Download and install the new APK from GitHub.</string>
+    <string name="update_install_btn">Download &amp; install</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_none">You are on the latest version.</string>
+    <string name="update_check_failed">Update check failed: %1$s</string>
+    <string name="update_downloading">Downloading update…</string>
+    <string name="update_downloaded">Downloaded. Opening installer…</string>
+    <string name="update_download_failed">Download failed: %1$s</string>
+    <string name="update_need_permission">Allow installs from this app, then tap again.</string>
+    <string name="update_install_failed">Could not open installer: %1$s</string>
 </resources>

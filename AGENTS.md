@@ -63,6 +63,9 @@ WIDGET_TEST_URL=http://127.0.0.1:8791 WIDGET_TEST_TOKEN=<tok> \
 `make apk` → `releases/spec-widgets-latest.apk` (optionally copy to
 `releases/spec-widgets-0.3.0.apk` and sync with `zopub sync spec-widgets releases/`). Bump
 `versionCode`/`versionName` in `app/build.gradle.kts` when the renderer or block set changes.
+Attach `spec-widgets-latest.apk` (exact name) to the GitHub release — the in-app updater reads
+`releases/latest` and needs that asset name to offer an update.
+
 
 ## OpenCode build (prompt → widget)
 

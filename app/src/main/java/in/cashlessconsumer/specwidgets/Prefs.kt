@@ -117,4 +117,10 @@ object Prefs {
     fun listCache(ctx: Context): String? = plain(ctx).getString("list_json", null)
 
     fun saveList(ctx: Context, json: String) = plain(ctx).edit().putString("list_json", json).apply()
+
+    /** Last automatic update check timestamp (epoch ms). */
+    fun lastUpdateCheck(ctx: Context): Long = plain(ctx).getLong("last_update_check", 0L)
+
+    fun saveLastUpdateCheck(ctx: Context, at: Long) =
+        plain(ctx).edit().putLong("last_update_check", at).apply()
 }

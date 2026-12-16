@@ -26,6 +26,11 @@ specs/<slug>.json ──► GET {base}/widgets/<slug> ──► phone widget (Re
 ## Install
 
 1. Build or download `releases/spec-widgets-latest.apk`.
+   Latest release: https://github.com/LogicIncZo/spec-widgets/releases/latest/download/spec-widgets-latest.apk
+   The app checks GitHub Releases on launch (throttled to every 6 h) and from the toolbar overflow
+   menu (**Check for updates**). When a newer `versionName` is published, a card shows the release
+   and **Download & install** fetches the `spec-widgets-latest.apk` asset and opens the system
+   installer (allow "Install unknown apps" for Spec Widgets once).
 2. Install (package `in.cashlessconsumer.specwidgets`, minSdk 26 / Android 8+, no Play Store, no
    Firebase, no third-party SDKs).
 3. Long-press the home screen → Widgets → **Spec Widgets** → drag one out. The configure screen
@@ -138,6 +143,16 @@ path there.
 - **No interactivity beyond tap-toolbar-refresh.**
 - Remote widgets are cached per widget instance; a failed refresh keeps the last good spec and marks
   it stale. Local widgets don't need a network at all.
+
+## Updates
+
+- `Updater.kt` calls `GET https://api.github.com/repos/LogicIncZo/spec-widgets/releases/latest`,
+  compares `tag_name` (e.g. `v0.5.0`) with the installed package `versionName`, and picks the
+  `spec-widgets-latest.apk` asset (falling back to the first `.apk`). APK is downloaded to
+  `cacheDir/updates/` and handed to the system installer via FileProvider
+  (authority `${applicationId}.updates`, `res/xml/file_paths.xml`).
+- Automated install is not possible for a sideloaded app on stock Android; the user taps through
+  the system install dialog. The `REQUEST_INSTALL_PACKAGES` permission is declared for this.
 
 ## Verify
 

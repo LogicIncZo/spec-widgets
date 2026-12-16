@@ -1,16 +1,21 @@
 package `in`.cashlessconsumer.specwidgets
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
 import com.google.android.material.snackbar.Snackbar
+import java.io.File
 import kotlin.concurrent.thread
 
 /**
@@ -26,6 +31,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var remoteEmpty: TextView
     private lateinit var serverUrl: TextView
     private lateinit var serverDetail: TextView
+    private lateinit var updateCard: View
+    private lateinit var updateTitle: TextView
+    private lateinit var updateStatus: TextView
+    private lateinit var updateBtn: MaterialButton
+    private var pendingUpdate: Updater.Release? = null
+    private var updateDownloading = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,6 +48,10 @@ class MainActivity : AppCompatActivity() {
         remoteEmpty = findViewById(R.id.remote_empty)
         serverUrl = findViewById(R.id.server_url)
         serverDetail = findViewById(R.id.server_detail)
+        updateCard = findViewById(R.id.update_card)
+        updateTitle = findViewById(R.id.update_title)
+        updateStatus = findViewById(R.id.update_status)
+        updateBtn = findViewById(R.id.update_btn)
 
         val toolbar = findViewById<MaterialToolbar>(R.id.toolbar)
         toolbar.inflateMenu(R.menu.menu_main)
@@ -50,17 +65,23 @@ class MainActivity : AppCompatActivity() {
                     openSettings()
                     true
                 }
+                R.id.action_update -> {
+                    maybeCheckUpdates(true)
+                    true
+                }
                 else -> false
             }
         }
 
         findViewById<View>(R.id.server_settings).setOnClickListener { openSettings() }
         findViewById<ExtendedFloatingActionButton>(R.id.fab_new).setOnClickListener { openEditor(null) }
+        updateBtn.setOnClickListener { installUpdate() }
     }
 
     override fun onResume() {
         super.onResume()
         render()
+        maybeCheckUpdates(false)
     }
 
     private fun render() {
@@ -166,6 +187,80 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 runOnUiThread { snack(getString(R.string.msg_sync_failed, e.message ?: "request failed")) }
             }
+        }
+    }
+
+    private fun maybeCheckUpdates(manual: Boolean) {
+        val last = Prefs.lastUpdateCheck(this)
+        if (!manual && System.currentTimeMillis() - last < 6 * 60 * 60 * 1000L) return
+        if (manual) snack(getString(R.string.update_checking))
+        thread(name = "spec-widgets-update") {
+            try {
+                Prefs.saveLastUpdateCheck(this, System.currentTimeMillis())
+                val rel = Updater.check(this)
+                runOnUiThread {
+                    if (rel != null) showUpdate(rel)
+                    else if (manual) snack(getString(R.string.update_none))
+                }
+            } catch (e: Exception) {
+                if (manual) runOnUiThread {
+                    snack(getString(R.string.update_check_failed, e.message ?: "request failed"))
+                }
+            }
+        }
+    }
+
+    private fun showUpdate(rel: Updater.Release) {
+        pendingUpdate = rel
+        updateTitle.text = getString(R.string.update_available, rel.versionName)
+        updateStatus.text = getString(R.string.update_ready)
+        updateBtn.text = getString(R.string.update_install_btn)
+        updateBtn.isEnabled = !updateDownloading
+        updateCard.visibility = View.VISIBLE
+    }
+
+    private fun installUpdate() {
+        val rel = pendingUpdate ?: return
+        if (updateDownloading) return
+        if (!packageManager.canRequestPackageInstalls()) {
+            updateStatus.text = getString(R.string.update_need_permission)
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")),
+            )
+            return
+        }
+        updateDownloading = true
+        updateBtn.isEnabled = false
+        updateStatus.text = getString(R.string.update_downloading)
+        thread(name = "spec-widgets-update-dl") {
+            try {
+                val file = Updater.download(rel.apkUrl, File(cacheDir, "updates"))
+                runOnUiThread {
+                    updateDownloading = false
+                    updateBtn.isEnabled = true
+                    updateStatus.text = getString(R.string.update_downloaded)
+                    installApk(file)
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    updateDownloading = false
+                    updateBtn.isEnabled = true
+                    updateStatus.text = getString(R.string.update_download_failed, e.message ?: "download failed")
+                }
+            }
+        }
+    }
+
+    private fun installApk(file: File) {
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.updates", file)
+            val i = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(i)
+        } catch (e: Exception) {
+            updateStatus.text = getString(R.string.update_install_failed, e.message ?: "installer unavailable")
         }
     }
 
