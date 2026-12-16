@@ -98,4 +98,9 @@
     <string name="update_download_failed">Download failed: %1$s</string>
     <string name="update_need_permission">Allow installs from this app, then tap again.</string>
     <string name="update_install_failed">Could not open installer: %1$s</string>
+
+    <string name="cfg_inputs_title">Inputs</string>
+    <string name="cfg_input_required">%1$s is required</string>
+    <string name="cfg_inputs_loading">Loading options…</string>
+    <string name="cfg_inputs_hint">Values are sent to the server as query parameters when the widget refreshes.</string>
 </resources>

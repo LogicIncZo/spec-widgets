@@ -128,6 +128,83 @@ bun scripts/widget.ts token                 # print, creating on first use
 - Unknown block types are dropped by the app rather than crashing it — a newer spec on an older APK
   degrades instead of dying.
 
+## Widget inputs
+
+A spec may declare inputs; the phone's configure screen renders one field per input and sends
+the saved values as query parameters on every refresh (`GET /widgets/<slug>?stop=Guindy&routes=21G&routes=27B`).
+
+```json
+{
+  "inputs": [
+    { "key": "stop", "label": "Stop", "type": "text", "hint": "name, stop id or lat,lon", "required": true },
+    { "key": "routes", "label": "Routes", "type": "list", "hint": "one per line or comma-separated" },
+    { "key": "limit", "label": "Rows", "type": "choice", "options": ["2", "3", "4"], "default": "3" },
+    { "key": "night", "label": "Night mode", "type": "toggle", "default": "false" }
+  ]
+}
+```
+
+| type | phone field | query values |
+| --- | --- | --- |
+| `text` | single-line field | `key=value` |
+| `list` | multi-line field / comma-separated | repeated `key=v1&key=v2` |
+| `choice` | Material dropdown | `key=value` |
+| `toggle` | Material switch | `key=true` or `key=false` |
+
+`key` must match `^[a-z0-9_][a-z0-9_-]{0,31}$`; up to 12 inputs per spec. Values are stored per
+home-screen widget instance (`inputs_<widgetId>`), so two bus widgets can watch different stops.
+
+Server side, a dynamic widget is `scripts/renderers/<slug>.ts` exporting
+`render(params: Record<string, string[]>)` → spec fields (`title`, `tap_url`, `blocks`).
+When the request has any query param (other than `key`), `GET /widgets/<slug>` runs the renderer;
+the static `specs/<slug>.json` supplies the `inputs` schema and a fallback when no params are sent.
+See `scripts/renderers/bus-stop.ts` for the reference implementation.
+
+## Per-widget inputs (configuration, not prompt)
+
+A static spec can declare top-level `inputs[]`; the app renders those fields in the widget's
+configuration screen (per home-screen instance) and sends each value as a query parameter on
+refresh: `GET {base}/widgets/{slug}?stop=Guindy&routes=21G&routes=27B&limit=3`.
+
+```json
+"inputs": [
+  { "key": "stop", "label": "Stop", "type": "text", "hint": "Name, stop ID or lat,lon", "required": true },
+  { "key": "routes", "label": "Routes", "type": "list", "hint": "One per line or comma-separated" },
+  { "key": "limit", "label": "Rows", "type": "choice", "options": ["2", "3", "4"], "default": "3" }
+]
+```
+
+- `type`: `text` · `list` (multiline; each line/comma becomes a repeated query param) · `choice` · `toggle`.
+- Optional: `hint`, `options`, `default`, `required`. Keys `[a-z0-9_][a-z0-9_-]{0,31}`, up to 12 inputs.
+- **Server side:** a static `specs/<slug>.json` carries the `inputs` schema (and a placeholder
+  preview). If `scripts/renderers/<slug>.ts` exists and any non-auth query param is present, the
+  reference server calls its `render(params: Record<string, string[]>)` and serves the result,
+  merging the base spec's `inputs` (and any fields the renderer omits). For `bus-stop` this is
+  `scripts/renderers/bus-stop.ts`, which wraps `scripts/builds/bus-stop.ts` `build()`.
+- Values are stored per widget id on the phone (`inputs_<widgetId>`), cached body is cleared on
+  save, and refresh fires immediately.
+
+## Widget inputs (per-instance configuration)
+
+A spec can declare user-configurable inputs. The app renders fields for them in **Choose widget**,
+stores the values per home-screen widget, and sends them as query params on every refresh:
+
+```json
+{
+  "inputs": [
+    { "key": "stop", "label": "Stop", "type": "text", "hint": "Stop name or lat,lon", "required": true },
+    { "key": "routes", "label": "Routes", "type": "list" },
+    { "key": "limit", "label": "Rows", "type": "choice", "options": ["2", "3", "4"], "default": "3" }
+  ]
+}
+```
+
+- Types: `text` · `list` (comma/newline separated → repeated query params) · `choice` · `toggle`.
+- Refresh calls `GET /widgets/<slug>?stop=Guindy&routes=21G&routes=27B&limit=3`.
+- A server may compute the spec per request: `scripts/renderers/<slug>.ts` exporting
+  `render(params: Record<string, string[]>)` is called whenever non-auth query params are present.
+  Static `specs/<slug>.json` supplies the `inputs` schema; see `scripts/renderers/bus-stop.ts`.
+
 ## Data-fed builders
 
 `scripts/builds/*.ts` read a live source, emit a spec, and push it through `scripts/widget.ts`

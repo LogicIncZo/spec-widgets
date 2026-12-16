@@ -104,12 +104,25 @@ object Prefs {
         plain(ctx).edit().putString("body_$widgetId", body).putLong("at_$widgetId", at).apply()
     }
 
+    fun clearBody(ctx: Context, widgetId: Int) {
+        plain(ctx).edit().remove("body_$widgetId").remove("at_$widgetId").apply()
+    }
+
+    /** Per-widget input values: a JSON object mapping each input key to a JSON array of strings. */
+    fun inputs(ctx: Context, widgetId: Int): String? =
+        plain(ctx).getString("inputs_$widgetId", null)?.takeIf { it.isNotBlank() }
+
+    fun saveInputs(ctx: Context, widgetId: Int, json: String) {
+        plain(ctx).edit().putString("inputs_$widgetId", json).apply()
+    }
+
     fun clear(ctx: Context, widgetId: Int) {
         plain(ctx).edit()
             .remove("source_$widgetId")
             .remove("slug_$widgetId")
             .remove("body_$widgetId")
             .remove("at_$widgetId")
+            .remove("inputs_$widgetId")
             .apply()
     }
 

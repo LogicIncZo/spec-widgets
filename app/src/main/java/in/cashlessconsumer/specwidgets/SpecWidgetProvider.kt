@@ -63,7 +63,8 @@ class SpecWidgetProvider : AppWidgetProvider() {
             thread(name = "spec-widget-$id") {
                 val spec = try {
                     if (!isOnline(ctx)) return@thread
-                    val raw = WidgetApi.fetchRaw(base, token, slug)
+                    val query = WidgetApi.queryFromInputs(Prefs.inputs(ctx, id))
+                    val raw = WidgetApi.fetchRaw(base, token, slug, query)
                     val parsed = WidgetSpecParser.tryParse(raw, slug) ?: throw IllegalStateException("unreadable spec")
                     Prefs.saveBody(ctx, id, raw)
                     parsed

@@ -67,6 +67,8 @@ JSON
    curl -s -H "X-Widget-Token: $TOKEN" http://127.0.0.1:$PORT/widgets/demo | head -c 300; echo
    ```
 
+6b. **Widget inputs (optional).** Add an `inputs` array to a spec to let the user configure values on the phone (text, list, choice, toggle). The app sends them as query params (`GET /widgets/<slug>?stop=Guindy`). To compute a spec per request, add `scripts/renderers/<slug>.ts` exporting `render(params)`; the reference server calls it whenever non-auth query params are present and merges `inputs` from the static spec.
+
 7. **Expose it with OpenTunnel.**
    ```bash
    opentunnel status || true

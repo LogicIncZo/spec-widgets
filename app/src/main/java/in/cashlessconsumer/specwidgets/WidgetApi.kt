@@ -1,9 +1,11 @@
 package `in`.cashlessconsumer.specwidgets
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 
 /**
  * Talks to any widget-spec server:
@@ -32,8 +34,34 @@ object WidgetApi {
         }
     }
 
-    fun fetchRaw(base: String, token: String?, slug: String): String =
-        request("GET", join(base, "/widgets/$slug"), token, null)
+    fun fetchRaw(base: String, token: String?, slug: String, query: String? = null): String {
+        val q = query?.trim().orEmpty()
+        val suffix = if (q.isEmpty()) "" else if (q.startsWith("?")) q else "?$q"
+        return request("GET", join(base, "/widgets/$slug") + suffix, token, null)
+    }
+
+    /**
+     * Turns the stored per-widget input object (key → array of strings) into a URL query string.
+     * Repeated params for list inputs: `stop=Guindy&stop=Saidapet&limit=3`.
+     */
+    fun queryFromInputs(inputsJson: String?): String {
+        if (inputsJson.isNullOrBlank()) return ""
+        val o = try { JSONObject(inputsJson) } catch (e: Exception) { return "" }
+        val parts = mutableListOf<String>()
+        val keys = o.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val values = when (val v = o.opt(key)) {
+                is JSONArray -> (0 until v.length()).mapNotNull { v.optString(it).trim().ifEmpty { null } }
+                is String -> listOf(v.trim()).filter { it.isNotEmpty() }
+                else -> emptyList()
+            }
+            for (value in values) {
+                parts += URLEncoder.encode(key, "UTF-8") + "=" + URLEncoder.encode(value, "UTF-8")
+            }
+        }
+        return parts.joinToString("&")
+    }
 
     fun putRaw(base: String, token: String?, slug: String, specJson: String): String =
         request("PUT", join(base, "/widgets/$slug"), token, specJson)

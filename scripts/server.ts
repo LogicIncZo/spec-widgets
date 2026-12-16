@@ -309,6 +309,29 @@ Bun.serve({
 
     if (req.method === "GET") {
       if (!existsSync(file)) return json({ error: "no such widget", slug }, 404);
+
+      // Dynamic renderers: scripts/renderers/<slug>.ts exporting render(params) → spec.
+      // Any query param (other than auth key) invokes it, so the same slug can serve
+      // per-widget values supplied from the phone's configuration screen.
+      const renderer = join(ROOT, "scripts", "renderers", `${slug}.ts`);
+      const params: Record<string, string[]> = {};
+      for (const [k, v] of url.searchParams) {
+        if (k !== "key") (params[k] ??= []).push(v);
+      }
+      if (existsSync(renderer) && Object.keys(params).length > 0) {
+        try {
+          const mod = await import(`${renderer}?v=${statSync(renderer).mtimeMs}`);
+          if (typeof mod.render !== "function") throw new Error("renderer has no render()");
+          const rendered = (await mod.render(params)) as Record<string, unknown>;
+          let base: Record<string, unknown> = {};
+          try { base = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>; } catch {}
+          if (base.inputs !== undefined && rendered.inputs === undefined) rendered.inputs = base.inputs;
+          return json({ ...base, ...rendered, slug, served_at: new Date().toISOString() });
+        } catch (e) {
+          return json({ error: `render failed: ${e instanceof Error ? e.message : String(e)}` }, 502);
+        }
+      }
+
       let raw: string;
       try {
         raw = readFileSync(file, "utf8");

@@ -44,6 +44,44 @@ Turn a short natural-language request into ONE valid widget spec JSON object for
 - Never invent extra block types or fields. Strings are flattened and truncated by the app; keep them short anyway.
 - No live data: if the prompt asks for a dynamic feed (weather, stock, quota), design the layout around plausible placeholder values, or use `note` to say where it comes from; the phone/feed script fills real numbers later.
 
+## Optional per-widget inputs
+
+If the widget needs values the user will type on the phone later (a stop, a username, a threshold),
+add a top-level `inputs` array to the spec. The app renders fields in the configuration screen and
+sends values as query params on refresh:
+
+```json
+"inputs": [
+  { "key": "stop", "label": "Stop", "type": "text", "hint": "e.g. Guindy", "required": true },
+  { "key": "routes", "label": "Routes", "type": "list", "hint": "one per line or comma-separated" },
+  { "key": "limit", "label": "Rows", "type": "choice", "options": ["2", "3", "4"], "default": "3" },
+  { "key": "night", "label": "Night mode", "type": "toggle", "default": "true" }
+]
+```
+
+- `type`: `text` · `list` · `choice` · `toggle`. `key` matches `[a-z0-9_][a-z0-9_-]{0,31}`; max 12 inputs.
+- Only declare inputs the server can actually use; the server renders `GET /widgets/<slug>?...qs`.
+- Do not omit `inputs` for a data-driven widget — without them the user has no way to configure it.
+
+## Inputs (optional)
+
+If the widget needs values the user will set on the phone, add a top-level `inputs` array (max 12).
+The app renders fields in the widget config screen and sends values as query parameters on refresh.
+
+```json
+"inputs": [
+  { "key": "stop", "label": "Stop", "type": "text", "hint": "e.g. Guindy", "required": true },
+  { "key": "routes", "label": "Routes", "type": "list", "hint": "One per line or comma-separated" },
+  { "key": "limit", "label": "Rows", "type": "choice", "options": ["2", "3", "4"], "default": "3" },
+  { "key": "night", "label": "Night mode", "type": "toggle", "default": "false" }
+]
+```
+
+- `key`: lowercase `[a-z0-9_][a-z0-9_-]{0,31}`; unique.
+- `type`: `text` | `list` | `choice` | `toggle`.
+- `label` ≤40, optional `hint` ≤120, `options` for `choice` (≤20 items), optional `default`, `required` boolean.
+- Only declare inputs the widget actually uses; when unavailable, fall back to placeholder blocks.
+
 ## Use the phone metadata
 
 The request includes a JSON metadata object such as:

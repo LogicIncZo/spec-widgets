@@ -4,6 +4,8 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
+import android.text.InputType
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.LinearLayout
@@ -12,7 +14,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.radiobutton.MaterialRadioButton
+import com.google.android.material.textfield.MaterialAutoCompleteTextView
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.concurrent.thread
 
 /**
@@ -33,6 +41,12 @@ class ConfigureWidgetActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private lateinit var serverUrl: TextView
     private lateinit var serverDetail: TextView
+    private lateinit var inputsHeading: TextView
+    private lateinit var inputsContainer: LinearLayout
+    private var inputSpecs: List<InputSpec> = emptyList()
+    private val inputReaders = mutableListOf<Pair<InputSpec, () -> List<String>>>()
+    private var inputsFor: Choice? = null
+    private var inputGen = 0
 
     private val editorLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -65,6 +79,8 @@ class ConfigureWidgetActivity : AppCompatActivity() {
         status = findViewById(R.id.status)
         serverUrl = findViewById(R.id.server_url)
         serverDetail = findViewById(R.id.server_detail)
+        inputsHeading = findViewById(R.id.inputs_heading)
+        inputsContainer = findViewById(R.id.inputs_container)
 
         findViewById<MaterialToolbar>(R.id.toolbar).setNavigationOnClickListener { finish() }
         findViewById<MaterialButton>(R.id.server_settings).setOnClickListener {
@@ -129,6 +145,7 @@ class ConfigureWidgetActivity : AppCompatActivity() {
 
         refreshServerSummary()
         renderChoices()
+        loadInputsFor(selected)
     }
 
     private fun renderChoices() {
@@ -146,10 +163,169 @@ class ConfigureWidgetActivity : AppCompatActivity() {
             view.setOnClickListener {
                 selected = choice
                 radios.forEach { (c, r) -> r.isChecked = c == choice }
+                loadInputsFor(choice)
             }
             choicesContainer.addView(view)
             radios.add(choice to radio)
         }
+    }
+
+    /** Loads the selected widget's input definitions (local spec or remote spec) and renders fields. */
+    private fun loadInputsFor(choice: Choice?) {
+        val gen = ++inputGen
+        if (choice == null) {
+            applyInputs(null, emptyList())
+            return
+        }
+        if (choice.local) {
+            val raw = Prefs.localSpec(this, choice.slug)
+            applyInputs(choice, WidgetSpecParser.tryParse(raw, choice.slug)?.inputs ?: emptyList())
+            return
+        }
+        val base = Prefs.baseUrl(this)
+        if (base.isBlank()) {
+            applyInputs(choice, emptyList())
+            return
+        }
+        thread(name = "spec-widgets-inputs") {
+            val specs: List<InputSpec>? = try {
+                val raw = WidgetApi.fetchRaw(base, Prefs.token(this), choice.slug)
+                WidgetSpecParser.tryParse(raw, choice.slug)?.inputs ?: emptyList()
+            } catch (e: Exception) {
+                null
+            }
+            runOnUiThread {
+                if (gen != inputGen || selected != choice) return@runOnUiThread
+                if (specs == null) {
+                    inputsFor = null
+                    inputsHeading.visibility = View.GONE
+                    inputsContainer.visibility = View.GONE
+                } else {
+                    applyInputs(choice, specs)
+                }
+            }
+        }
+    }
+
+    private fun applyInputs(choice: Choice?, specs: List<InputSpec>) {
+        if (choice != selected) return
+        inputsFor = choice
+        inputSpecs = specs
+        inputReaders.clear()
+        inputsContainer.removeAllViews()
+        if (specs.isEmpty() || choice == null) {
+            inputsHeading.visibility = View.GONE
+            inputsContainer.visibility = View.GONE
+            return
+        }
+        inputsHeading.visibility = View.VISIBLE
+        inputsContainer.visibility = View.VISIBLE
+        val existing = existingInputs()
+        for (spec in specs) {
+            inputsContainer.addView(buildInputField(spec, existing[spec.key]))
+        }
+    }
+
+    private fun existingInputs(): Map<String, List<String>> {
+        val raw = Prefs.inputs(this, widgetId) ?: return emptyMap()
+        return try {
+            val o = JSONObject(raw)
+            val out = mutableMapOf<String, List<String>>()
+            val keys = o.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                out[k] = when (val v = o.opt(k)) {
+                    is JSONArray -> (0 until v.length()).mapNotNull { v.optString(it).trim().ifEmpty { null } }
+                    is String -> listOf(v.trim()).filter { it.isNotEmpty() }
+                    else -> emptyList()
+                }
+            }
+            out
+        } catch (e: Exception) {
+            emptyMap()
+        }
+    }
+
+    private fun dp(n: Int): Int = (n * resources.displayMetrics.density).toInt()
+
+    private fun buildInputField(spec: InputSpec, saved: List<String>?): View {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(12) }
+        }
+        when (spec.type) {
+            "choice" -> {
+                val til = TextInputLayout(this).apply {
+                    hint = spec.hint ?: spec.label
+                    boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+                }
+                val act = MaterialAutoCompleteTextView(til.context).apply {
+                    inputType = InputType.TYPE_NULL
+                    setSimpleItems(spec.options.toTypedArray())
+                    setText(saved?.firstOrNull() ?: spec.default.orEmpty(), false)
+                }
+                til.addView(act)
+                wrap.addView(til)
+                inputReaders += spec to {
+                    listOf(act.text.toString().trim()).filter { it.isNotEmpty() }
+                }
+            }
+            "toggle" -> {
+                val sw = MaterialSwitch(this).apply {
+                    text = spec.label
+                    val on = (saved?.firstOrNull() ?: spec.default).let { it.equals("true", true) || it == "1" }
+                    isChecked = on
+                }
+                wrap.addView(sw)
+                inputReaders += spec to { listOf(if (sw.isChecked) "true" else "false") }
+            }
+            else -> {
+                val til = TextInputLayout(this).apply {
+                    hint = spec.hint ?: spec.label
+                    boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+                }
+                val et = TextInputEditText(til.context).apply {
+                    inputType = if (spec.isList) {
+                        InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                    } else {
+                        InputType.TYPE_CLASS_TEXT
+                    }
+                    if (spec.isList) {
+                        minLines = 2
+                        gravity = Gravity.TOP or Gravity.START
+                    }
+                    val initial = saved ?: spec.default?.let { listOf(it) } ?: emptyList()
+                    setText(if (spec.isList) initial.joinToString("\n") else initial.firstOrNull().orEmpty())
+                }
+                til.addView(et)
+                wrap.addView(til)
+                inputReaders += spec to {
+                    if (spec.isList) {
+                        et.text.toString().split(Regex("[,\\n]")).map { it.trim() }.filter { it.isNotEmpty() }
+                    } else {
+                        listOf(et.text.toString().trim()).filter { it.isNotEmpty() }
+                    }
+                }
+            }
+        }
+        return wrap
+    }
+
+    /** Returns null when a required input is blank (status updated). */
+    private fun collectInputs(): JSONObject? {
+        val obj = JSONObject()
+        for ((spec, reader) in inputReaders) {
+            val values = reader().map { it.trim() }.filter { it.isNotEmpty() }
+            if (spec.required && values.isEmpty()) {
+                status.text = getString(R.string.cfg_input_required, spec.label)
+                return null
+            }
+            if (values.isNotEmpty()) obj.put(spec.key, JSONArray(values))
+        }
+        return obj
     }
 
     private fun loadList() {
@@ -219,6 +395,15 @@ class ConfigureWidgetActivity : AppCompatActivity() {
         if (picked != null) {
             val source = if (picked.local) Prefs.SOURCE_LOCAL else Prefs.SOURCE_REMOTE
             if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                if (inputsFor == picked) {
+                    if (inputSpecs.isEmpty()) {
+                        Prefs.saveInputs(this, widgetId, "{}")
+                    } else {
+                        val collected = collectInputs() ?: return
+                        Prefs.saveInputs(this, widgetId, collected.toString())
+                    }
+                    Prefs.clearBody(this, widgetId)
+                }
                 Prefs.saveSlug(this, widgetId, picked.slug)
                 Prefs.saveSource(this, widgetId, source)
             }

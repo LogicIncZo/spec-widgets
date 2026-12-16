@@ -90,14 +90,9 @@ Attach `spec-widgets-latest.apk` (exact name) to the GitHub release — the in-a
 - Theme: `AppTheme` = `Theme.Material3.Dark.NoActionBar`; palette `md_*` in `values/colors.xml`; icons `res/drawable/ic_*.xml`. Deps: `com.google.android.material:material:1.12.0`, `androidx.appcompat:appcompat:1.7.0`.
 - `res/xml/widget_info.xml` `android:configure` → `ConfigureWidgetActivity`; `SpecWidgetProvider.prompt()` PendingIntent also targets it.
 
-## UI (Material 3, separate activities)
+## Widget inputs (query-param configuration)
 
-- `MainActivity` (LAUNCHER): server card + local/remote widget lists; FAB → `EditorActivity`; toolbar
-  Sync and Settings.
-- `ConfigureWidgetActivity` (APPWIDGET_CONFIGURE, replaces the old monolithic `ConfigActivity`):
-  binds one home-screen instance, lists local + cached server widgets, Save & refresh.
-- `EditorActivity`: prompt→agent (POST /build), manual block editor, preview, save/upload/delete.
-- `SettingsActivity`: base URL + token, Test & load widgets (caches the list), Save.
-- Theme `AppTheme` = `Theme.Material3.Dark.NoActionBar` with `md_*` colors in `values/colors.xml`.
-  Deps: `com.google.android.material:material:1.12.0`, `androidx.appcompat:appcompat:1.7.0`.
-  Icons in `res/drawable/ic_*.xml`; menu `res/menu/menu_main.xml`.
+- Spec declares top-level `inputs[]`: `{key,label,type:text|list|choice|toggle,hint,options[],default,required}`; parsed in `WidgetSpecParser` (up to 12, key regex `[a-z0-9_][a-z0-9_-]{0,31}`).
+- `ConfigureWidgetActivity` loads the selected widget's spec (local json or remote `GET /widgets/<slug>`), renders fields under the picker, and stores values per widget id as `inputs_<widgetId>` JSON (`key -> [values]`). Required inputs are enforced on save.
+- `SpecWidgetProvider` builds the query with `WidgetApi.queryFromInputs` (repeated params for lists) and fetches `GET /widgets/<slug>?...`; cached body is cleared on config save.
+- Server: static `specs/<slug>.json` holds the `inputs` schema; `scripts/renderers/<slug>.ts` exporting `render(params: Record<string,string[]>)` is invoked when any non-auth query param is present. Reference: `scripts/renderers/bus-stop.ts` (stop text, routes list, limit choice).
