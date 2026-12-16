@@ -116,7 +116,7 @@ class SpecWidgetProvider : AppWidgetProvider() {
         }
 
         private fun prompt(ctx: Context, id: Int, msg: String): RemoteViews {
-            val cfg = Intent(ctx, ConfigActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+            val cfg = Intent(ctx, ConfigureWidgetActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
             val open = PendingIntent.getActivity(
                 ctx, id, cfg, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )

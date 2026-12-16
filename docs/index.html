@@ -31,9 +31,9 @@
 specs/&lt;slug&gt;.json ──► GET {base}/widgets/&lt;slug&gt; ──► phone widget (RemoteViews)
                          (any HTTPS host / OpenTunnel)</code></pre>
     <ol>
-      <li><strong>By prompt on the phone.</strong> Open the app, tap <em>New widget on phone</em>, describe the widget, tap <em>Generate widget with agent</em>. The reference server runs OpenCode with the bundled <code>spec-widgets</code> skill and returns a spec. Phone metadata (device model, screen size) rides along in the request.</li>
+      <li><strong>By prompt on the phone.</strong> Open the app, tap <em>New widget</em>, describe the widget, tap <em>Generate widget with agent</em>. The reference server runs OpenCode with the bundled <code>spec-widgets</code> skill and returns a spec. Phone metadata (device model, screen size) rides along in the request.</li>
       <li><strong>By hand on the phone.</strong> Or skip the agent and add blocks manually; save locally. No server, no account.</li>
-      <li><strong>From your own server.</strong> Point the widget setup screen at a base URL that answers <code>GET {base}/widgets</code> and <code>GET {base}/widgets/{slug}</code>. A reference server ships in the repo and exposes itself through <a href="https://opentunnel.xyz">OpenTunnel</a> (no inbound ports, no account).</li>
+      <li><strong>From your own server.</strong> Point Settings at a base URL that answers <code>GET {base}/widgets</code> and <code>GET {base}/widgets/{slug}</code>. A reference server ships in the repo and exposes itself through <a href="https://opentunnel.xyz">OpenTunnel</a> (no inbound ports, no account).</li>
     </ol>
   </section>
 
@@ -41,7 +41,7 @@ specs/&lt;slug&gt;.json ──► GET {base}/widgets/&lt;slug&gt; ──► phon
     <h2>Quick start — phone only</h2>
     <pre><code># 1. install the APK (Android 8+)
 # 2. long-press home screen → Widgets → Spec Widgets → drag a widget out
-# 3. in the setup screen: New widget on phone → type a prompt → Generate widget with agent (or add blocks by hand) → Save
+# 3. New widget → type a prompt → Generate widget with agent (or add blocks by hand) → Save
 # 4. Save &amp; refresh</code></pre>
   </section>
 
@@ -55,7 +55,7 @@ mkdir -p ~/.config/opencode/skills
 ln -sfn "$PWD/.opencode/skills/spec-widgets" ~/.config/opencode/skills/spec-widgets
 bun scripts/server.ts --port 8787 --dir specs --token "$TOKEN" &amp;
 opentunnel route add widgets 8787                     # → https://widgets.&lt;your-tunnel&gt;.opentunnel.xyz</code></pre>
-    <p>Enter <code>https://widgets.&lt;your-tunnel&gt;.opentunnel.xyz</code> and the token in the widget's setup screen, tap <em>Load server widgets</em>, pick a widget, then <em>Save &amp; refresh</em>. Put JSON files in <code>specs/</code> — the phone fetches them every 30 minutes, or immediately when you tap refresh. <a href="setup.html">Full setup guide →</a></p>
+    <p>In the app's <em>Settings</em> enter <code>https://widgets.&lt;your-tunnel&gt;.opentunnel.xyz</code> and the token, then <em>Test &amp; load widgets</em> and <em>Save</em>. On the widget's configure screen tap <em>Load server widgets</em>, pick a widget, then <em>Save &amp; refresh</em>. Put JSON files in <code>specs/</code> — the phone fetches them every 30 minutes, or immediately when you tap refresh. <a href="setup.html">Full setup guide →</a></p>
   </section>
 
   <section>

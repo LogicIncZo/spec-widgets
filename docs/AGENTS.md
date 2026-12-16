@@ -106,4 +106,4 @@ Finish with exactly these, plainly:
 
 ## Phone side (tell the operator)
 
-Install `spec-widgets-latest.apk` from https://github.com/LogicIncZo/spec-widgets/releases/latest/download/spec-widgets-latest.apk, drag a Spec Widgets widget onto the home screen, enter the base URL and token. For a prompt-built widget: **New widget on phone** → type a prompt → **Generate widget with agent** → review → **Save widget**. To bind the demo: **Load server widgets**, pick `demo`, then **Save & refresh**.
+Install `spec-widgets-latest.apk` from https://github.com/LogicIncZo/spec-widgets/releases/latest/download/spec-widgets-latest.apk, drag a Spec Widgets widget onto the home screen, enter the base URL and token in Settings (toolbar). For a prompt-built widget: **New widget** → type a prompt → **Generate widget with agent** → review → **Save widget**. To bind the demo: **Load server widgets**, pick `demo`, then **Save & refresh**.

@@ -12,7 +12,7 @@ Three ways a widget gets its spec:
    server runs OpenCode with the bundled `spec-widgets` skill and returns a spec (and stores it).
 2. **Built by hand on the phone.** The app has a block editor (big, line, progress, rows, divider, note).
    Saved specs live on the phone under `local_spec_<slug>` in prefs. No server, no account.
-3. **Fetched from any server.** Point the setup screen at a base URL (a self-hosted box behind
+3. **Fetched from any server.** Point Settings at a base URL (a self-hosted box behind
    [opentunnel](https://opentunnel.xyz), a static host, or `https://cashlessconsumer.zo.space/api`).
    The app reads `GET {base}/widgets` and `GET {base}/widgets/{slug}`.
 
@@ -28,14 +28,17 @@ specs/<slug>.json ──► GET {base}/widgets/<slug> ──► phone widget (Re
 1. Build or download `releases/spec-widgets-latest.apk`.
 2. Install (package `in.cashlessconsumer.specwidgets`, minSdk 26 / Android 8+, no Play Store, no
    Firebase, no third-party SDKs).
-3. Long-press the home screen → Widgets → **Spec Widgets** → drag one out.
-4. In the setup screen:
-   - **No server:** tap **New widget on phone**, add blocks in the editor, save, then tap
-     **Save & refresh**.
-   - **Remote:** enter the base URL (e.g. `https://widgets.your-tunnel.opentunnel.xyz`), an optional
-     token, tap **Load server widgets**, pick one, then **Save & refresh**.
-5. Opening the app from the launcher afterwards edits the same settings. A remote widget can be
-   **copied to the phone** with *Edit / copy on phone* and then edited offline.
+3. Long-press the home screen → Widgets → **Spec Widgets** → drag one out. The configure screen
+   lets you pick a widget for that instance, create one on the phone (**New widget**), load server
+   widgets, and **Save & refresh**.
+4. The launcher screen (**Spec Widgets**) lists widgets on the phone and cached server widgets;
+   the FAB **New widget** opens the editor, and the toolbar menu has **Sync** and **Settings**.
+   - **Server settings:** enter the base URL (e.g. `https://widgets.your-tunnel.opentunnel.xyz`)
+     and optional token, **Save**, then **Test & load widgets** caches the server list.
+   - **On the phone:** build or edit widgets offline; tapping a remote widget copies it to the
+     phone before opening the editor.
+5. The UI is Material 3 (dark) and split into separate activities: `MainActivity`,
+   `ConfigureWidgetActivity`, `EditorActivity`, `SettingsActivity`.
 
 ## API contract (any server)
 

@@ -1,7 +1,5 @@
 package `in`.cashlessconsumer.specwidgets
 
-import android.app.Activity
-import android.app.AlertDialog
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
@@ -11,17 +9,23 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
 import android.widget.ArrayAdapter
-import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.Spinner
 import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.checkbox.MaterialCheckBox
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.textfield.MaterialAutoCompleteTextView
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 import org.json.JSONObject
 import kotlin.concurrent.thread
 
@@ -29,7 +33,7 @@ import kotlin.concurrent.thread
  * On-phone widget builder. Edits a local spec: title, optional tap URL and a flat list of
  * blocks. Saving writes JSON into prefs; no server is involved unless the user taps Upload.
  */
-class EditorActivity : Activity() {
+class EditorActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_SLUG = "slug"
@@ -68,28 +72,35 @@ class EditorActivity : Activity() {
         }
         drafts.addAll(draft.blocks)
 
+        val toolbar = findViewById<MaterialToolbar>(R.id.toolbar)
+        toolbar.title = getString(
+            if (existingSlug != null) R.string.editor_title_edit else R.string.editor_title_new,
+        )
+        toolbar.setNavigationOnClickListener { finish() }
+
         slugInput.setText(draft.slug)
         titleInput.setText(draft.title)
         tapInput.setText(draft.tapUrl)
         if (existingSlug != null) {
             slugInput.isEnabled = false
             slugInput.alpha = 0.6f
-            findViewById<Button>(R.id.delete_btn).visibility = View.VISIBLE
+            findViewById<MaterialButton>(R.id.delete_btn).visibility = View.VISIBLE
         }
 
-        findViewById<Button>(R.id.ai_btn).setOnClickListener { buildWithAi() }
-
-        findViewById<Button>(R.id.add_block).setOnClickListener {
+        findViewById<MaterialButton>(R.id.ai_btn).setOnClickListener { buildWithAi() }
+        findViewById<MaterialButton>(R.id.add_block).setOnClickListener {
             drafts += DraftBlock(type = "line", text = "")
             renderBlocks()
         }
-        findViewById<Button>(R.id.preview_btn).setOnClickListener { preview() }
-        findViewById<Button>(R.id.save_btn).setOnClickListener { save() }
-        findViewById<Button>(R.id.delete_btn).setOnClickListener { confirmDelete() }
-        findViewById<Button>(R.id.upload_btn).setOnClickListener { upload() }
+        findViewById<MaterialButton>(R.id.preview_btn).setOnClickListener { preview() }
+        findViewById<MaterialButton>(R.id.save_btn).setOnClickListener { save() }
+        findViewById<MaterialButton>(R.id.delete_btn).setOnClickListener { confirmDelete() }
+        findViewById<MaterialButton>(R.id.upload_btn).setOnClickListener { upload() }
 
         renderBlocks()
     }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     private fun renderBlocks() {
         blocksContainer.removeAllViews()
@@ -97,126 +108,183 @@ class EditorActivity : Activity() {
     }
 
     private fun buildBlockRow(index: Int, b: DraftBlock): View {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF161B22.toInt())
-            setPadding(20, 14, 20, 14)
+        val card = MaterialCardView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = 14 }
+            ).apply { topMargin = dp(12) }
+            setContentPadding(dp(16), dp(8), dp(8), dp(14))
         }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        card.addView(
+            content,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        val typeSpinner = Spinner(this)
-        typeSpinner.adapter = ArrayAdapter(
-            this, android.R.layout.simple_spinner_item, Drafts.TYPES,
-        ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-        typeSpinner.setSelection(Drafts.TYPES.indexOf(b.type).coerceAtLeast(0))
-        typeSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                val picked = Drafts.TYPES[position]
-                if (picked != b.type) {
-                    b.type = picked
-                    b.value = ""
-                    b.label = ""
-                    b.text = ""
-                    b.pct = "0"
-                    b.bold = false
-                    b.rowsText = ""
-                    b.tone = Tone.DEFAULT
-                    typeSpinner.post { renderBlocks() }
-                }
+        val typeDropdown = materialDropdown(
+            getString(R.string.editor_type_hint), Drafts.TYPES, b.type,
+        ) { picked ->
+            if (picked != b.type) {
+                b.type = picked
+                b.value = ""
+                b.label = ""
+                b.text = ""
+                b.pct = "0"
+                b.bold = false
+                b.rowsText = ""
+                b.tone = Tone.DEFAULT
+                renderBlocks()
             }
-
-            override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
-        header.addView(typeSpinner, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(typeDropdown, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        fun smallBtn(label: String, action: () -> Unit) {
-            val btn = Button(this)
-            btn.text = label
-            btn.setPadding(8, 0, 8, 0)
-            btn.setOnClickListener { action() }
-            header.addView(btn)
+        header.addView(iconButton(R.drawable.ic_arrow_upward, "Move up") {
+            if (index > 0) {
+                val t = drafts[index - 1]
+                drafts[index - 1] = drafts[index]
+                drafts[index] = t
+                renderBlocks()
+            }
+        })
+        header.addView(iconButton(R.drawable.ic_arrow_downward, "Move down") {
+            if (index < drafts.size - 1) {
+                val t = drafts[index + 1]
+                drafts[index + 1] = drafts[index]
+                drafts[index] = t
+                renderBlocks()
+            }
+        })
+        header.addView(iconButton(R.drawable.ic_close, "Remove block") {
+            drafts.removeAt(index)
+            renderBlocks()
+        })
+        content.addView(header)
+
+        fun addField(view: View) {
+            content.addView(
+                view,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    .apply { topMargin = dp(10) },
+            )
         }
-        smallBtn("↑") { if (index > 0) { val t = drafts[index - 1]; drafts[index - 1] = drafts[index]; drafts[index] = t; renderBlocks() } }
-        smallBtn("↓") { if (index < drafts.size - 1) { val t = drafts[index + 1]; drafts[index + 1] = drafts[index]; drafts[index] = t; renderBlocks() } }
-        smallBtn("✕") { drafts.removeAt(index); renderBlocks() }
-        card.addView(header)
 
         when (b.type) {
             "big" -> {
-                card.addView(field("Big value (max 24 chars)", b.value) { b.value = it })
-                card.addView(field("Label (optional)", b.label) { b.label = it })
+                addField(textField("Big value (max 24 chars)", b.value) { b.value = it })
+                addField(textField("Label (optional)", b.label) { b.label = it })
             }
             "line" -> {
-                card.addView(field("Text", b.text) { b.text = it })
-                card.addView(toneRow(b) { checked -> b.bold = checked })
+                addField(textField("Text", b.text) { b.text = it })
+                addField(toneRow(b) { checked -> b.bold = checked })
             }
             "progress" -> {
-                card.addView(field("Label", b.label) { b.label = it })
-                card.addView(field("Value 0–100", b.pct, InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL) { b.pct = it })
-                card.addView(field("Right-hand text (optional)", b.text) { b.text = it })
-                card.addView(toneRow(b, null))
+                addField(textField("Label", b.label) { b.label = it })
+                addField(textField("Value 0–100", b.pct, InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL) { b.pct = it })
+                addField(textField("Right-hand text (optional)", b.text) { b.text = it })
+                addField(toneRow(b, null))
             }
             "rows" -> {
-                card.addView(field("One row per line:  key = value   (optionally end with  | warn)", b.rowsText, multiline = true) { b.rowsText = it })
+                addField(textField("One row per line:  key = value   (optionally end with  | warn)", b.rowsText, multiline = true) { b.rowsText = it })
             }
             "divider" -> {
-                card.addView(TextView(this).apply {
+                addField(TextView(this).apply {
                     text = "— hairline —"
                     setTextColor(0xFF8B949E.toInt())
-                    setPadding(0, 10, 0, 0)
+                    setPadding(0, dp(6), 0, 0)
                 })
             }
             "note" -> {
-                card.addView(field("Note text", b.text) { b.text = it })
-                card.addView(toneRow(b, null))
+                addField(textField("Note text", b.text) { b.text = it })
+                addField(toneRow(b, null))
             }
         }
         return card
     }
 
-    private fun field(hint: String, value: String, inputType: Int = InputType.TYPE_CLASS_TEXT, multiline: Boolean = false, onChange: (String) -> Unit): EditText =
-        EditText(this).apply {
-            this.hint = hint
-            this.inputType = if (multiline) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE else inputType
-            this.minLines = if (multiline) 2 else 1
-            setText(value)
-            textSize = 13f
-            setTextColor(0xFFE6EDF3.toInt())
-            setHintTextColor(0xFF6E7681.toInt())
-            addTextChangedListener(simpleWatcher { onChange(it) })
+    private fun textField(
+        hint: String,
+        value: String,
+        inputType: Int = InputType.TYPE_CLASS_TEXT,
+        multiline: Boolean = false,
+        onChange: (String) -> Unit,
+    ): TextInputLayout {
+        val til = TextInputLayout(this)
+        til.boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+        val et = TextInputEditText(this)
+        et.inputType = if (multiline) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE else inputType
+        if (multiline) {
+            et.minLines = 2
+            et.gravity = Gravity.TOP or Gravity.START
         }
+        et.setText(value)
+        et.addTextChangedListener(simpleWatcher { onChange(it) })
+        til.addView(
+            et,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
+        til.hint = hint
+        return til
+    }
+
+    private fun materialDropdown(
+        hint: String,
+        options: List<String>,
+        selected: String,
+        onPick: (String) -> Unit,
+    ): TextInputLayout {
+        val til = TextInputLayout(this)
+        til.boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+        val ac = MaterialAutoCompleteTextView(this)
+        ac.setAdapter(
+            ArrayAdapter(this, android.R.layout.simple_list_item_1, options),
+        )
+        ac.inputType = InputType.TYPE_NULL
+        ac.setText(selected, false)
+        ac.setOnItemClickListener { _, _, position, _ -> onPick(options[position]) }
+        til.addView(
+            ac,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
+        til.endIconMode = TextInputLayout.END_ICON_DROPDOWN_MENU
+        til.hint = hint
+        return til
+    }
+
+    private fun iconButton(iconRes: Int, description: String, action: () -> Unit): MaterialButton {
+        val btn = layoutInflater.inflate(R.layout.view_icon_button, null) as MaterialButton
+        btn.setIconResource(iconRes)
+        btn.contentDescription = description
+        btn.setOnClickListener { action() }
+        return btn
+    }
 
     private fun toneRow(b: DraftBlock, bold: ((Boolean) -> Unit)?): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        val toneSpin = Spinner(this)
-        toneSpin.adapter = ArrayAdapter(
-            this, android.R.layout.simple_spinner_item, Drafts.TONES,
-        ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-        toneSpin.setSelection(b.tone.ordinal.coerceIn(0, Drafts.TONES.size - 1))
-        toneSpin.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                b.tone = Tone.values()[position.coerceIn(0, Tone.values().size - 1)]
-            }
-
-            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        val toneIndex = b.tone.ordinal.coerceIn(0, Drafts.TONES.size - 1)
+        val dropdown = materialDropdown(
+            getString(R.string.editor_tone_hint), Drafts.TONES, Drafts.TONES[toneIndex],
+        ) { picked ->
+            val idx = Drafts.TONES.indexOf(picked).coerceAtLeast(0)
+            b.tone = Tone.values()[idx.coerceIn(0, Tone.values().size - 1)]
         }
-        row.addView(toneSpin, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(dropdown, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (bold != null) {
-            val cb = CheckBox(this).apply {
-                text = "bold"
+            val cb = MaterialCheckBox(this).apply {
+                text = getString(R.string.editor_bold)
                 isChecked = b.bold
                 setOnCheckedChangeListener { _, checked -> bold(checked) }
             }
-            row.addView(cb)
+            row.addView(
+                cb,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    .apply { marginStart = dp(8) },
+            )
         }
         return row
     }
@@ -274,7 +342,7 @@ class EditorActivity : Activity() {
         }
         val base = Prefs.baseUrl(this)
         if (base.isBlank()) {
-            status.text = "set a server URL on the setup screen first"
+            status.text = "set a server URL in Settings first"
             return
         }
         val slug = (existingSlug ?: slugInput.text.toString().trim())
@@ -314,7 +382,6 @@ class EditorActivity : Activity() {
         drafts.clear()
         drafts.addAll(draft.blocks)
         renderBlocks()
-        preview()
     }
 
     private fun preview() {
@@ -363,7 +430,7 @@ class EditorActivity : Activity() {
     private fun upload() {
         val base = Prefs.baseUrl(this)
         if (base.isBlank()) {
-            status.text = "set a server URL on the setup screen first"
+            status.text = "set a server URL in Settings first"
             return
         }
         val slug = resolvedSlug()
@@ -387,7 +454,7 @@ class EditorActivity : Activity() {
 
     private fun confirmDelete() {
         val slug = existingSlug ?: return
-        AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder(this)
             .setTitle("Delete widget?")
             .setMessage("Delete '$slug' from this phone?")
             .setNegativeButton("Cancel", null)

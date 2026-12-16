@@ -63,3 +63,38 @@ WIDGET_TEST_URL=http://127.0.0.1:8791 WIDGET_TEST_TOKEN=<tok> \
 `make apk` → `releases/spec-widgets-latest.apk` (optionally copy to
 `releases/spec-widgets-0.3.0.apk` and sync with `zopub sync spec-widgets releases/`). Bump
 `versionCode`/`versionName` in `app/build.gradle.kts` when the renderer or block set changes.
+
+## OpenCode build (prompt → widget)
+
+- Default OpenCode model on this box (2026-12-16): `console-tokenrouter/deepseek/deepseek-v4.1-flash-1214-free`.
+  The console provider ships as `aisdk:@ai-sdk/openai` (Responses API), which TokenRouter rejects with
+  `prompt_cache_key requires unsupported platform state`; `~/.config/opencode/opencode.json` overrides
+  `providers["console-tokenrouter"].package` to `aisdk:@ai-sdk/openai-compatible` (chat completions). Keep
+  this override; `opencode-console sync` preserves it.
+- Server model override: `SPEC_WIDGETS_MODEL=<provider/model>`; otherwise OpenCode's default applies.
+
+## Persistent instance on this box
+
+- User services: `spec-widgets` (process, `127.0.0.1:8791`, serves `specs/`) and `spec-widgets-tunnel` (`opentunnel serve --profile default`, XDG dirs under `Services/spec-widgets/opentunnel/`).
+- Base URL: `https://widgets.o62vzx5ycss7.opentunnel.xyz`; token in `specs/.token`. `POST /build` works over it using OpenCode's default model (`console-tokenrouter/deepseek/deepseek-v4.1-flash-1214-free`).
+
+## UI (Material 3, separate activities)
+
+- `MainActivity` (LAUNCHER): server summary card + **On this phone** / **From server** widget lists; FAB **New widget** → `EditorActivity`; toolbar **Sync** / **Settings**.
+- `ConfigureWidgetActivity` (APPWIDGET_CONFIGURE): bind one home-screen instance; pick local/server widget, **New widget**, **Edit / copy selected**, **Load server widgets**, **Save & refresh**.
+- `EditorActivity`: prompt→agent (`POST /build`) or manual blocks with Material dropdowns/fields, preview, save/upload/delete.
+- `SettingsActivity`: base URL + token, **Test & load widgets** caches the list.
+- Theme: `AppTheme` = `Theme.Material3.Dark.NoActionBar`; palette `md_*` in `values/colors.xml`; icons `res/drawable/ic_*.xml`. Deps: `com.google.android.material:material:1.12.0`, `androidx.appcompat:appcompat:1.7.0`.
+- `res/xml/widget_info.xml` `android:configure` → `ConfigureWidgetActivity`; `SpecWidgetProvider.prompt()` PendingIntent also targets it.
+
+## UI (Material 3, separate activities)
+
+- `MainActivity` (LAUNCHER): server card + local/remote widget lists; FAB → `EditorActivity`; toolbar
+  Sync and Settings.
+- `ConfigureWidgetActivity` (APPWIDGET_CONFIGURE, replaces the old monolithic `ConfigActivity`):
+  binds one home-screen instance, lists local + cached server widgets, Save & refresh.
+- `EditorActivity`: prompt→agent (POST /build), manual block editor, preview, save/upload/delete.
+- `SettingsActivity`: base URL + token, Test & load widgets (caches the list), Save.
+- Theme `AppTheme` = `Theme.Material3.Dark.NoActionBar` with `md_*` colors in `values/colors.xml`.
+  Deps: `com.google.android.material:material:1.12.0`, `androidx.appcompat:appcompat:1.7.0`.
+  Icons in `res/drawable/ic_*.xml`; menu `res/menu/menu_main.xml`.

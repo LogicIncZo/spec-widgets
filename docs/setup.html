@@ -18,16 +18,16 @@
       <li>Install it on the phone (allow "install unknown apps" for your browser/file manager if asked).</li>
       <li>Long-press an empty spot on the home screen → <em>Widgets</em> → <em>Spec Widgets</em> → drag one out.</li>
     </ol>
-    <p class="dim">A setup screen opens. Everything below happens there, or in the app when opened from the launcher.</p>
+    <p class="dim">A configure screen opens for the widget instance. The app launcher (Spec Widgets) opens the library of phone widgets and cached server widgets, with Settings in the toolbar.</p>
   </section>
 
   <section>
     <h2>2 · Build a widget on the phone (no server)</h2>
     <ol>
-      <li>Tap <em>New widget on phone</em>.</li>
+      <li>Tap <em>New widget</em> (or the + FAB in the app).</li>
       <li>Type a prompt in <em>Describe it — build with AI</em> and tap <em>Generate widget with agent</em> (needs a server running the OpenCode builder below), or add blocks by hand. Rows are written one per line: <code>key = value</code>, optionally <code>| warn</code>.</li>
       <li>Name the slug (lowercase letters, digits, hyphens), tap <em>Save on phone</em>.</li>
-      <li>Back in the setup screen, pick the local widget and tap <em>Save &amp; refresh</em>.</li>
+      <li>Back in the configure screen, pick the local widget and tap <em>Save &amp; refresh</em>.</li>
     </ol>
     <p>Local widgets live only on the phone. A remote widget can be <em>Edit / copy on phone</em> — it becomes a local editable copy.</p>
   </section>
@@ -48,7 +48,7 @@ bun scripts/server.ts --port 8787 --dir specs</code></pre>
   -H "X-Widget-Token: $(cat specs/.token)" -H "Content-Type: application/json" \
   -d '{"prompt":"gym tracker: 2 of 4 workouts, last Tue Push, streak 3 weeks",
        "metadata":{"device_model":"Pixel 8","screen":{"width_dp":412,"height_dp":915,"density":2.6}}}' | jq</code></pre>
-    <p>On the phone: <em>New widget on phone</em> → type the prompt → <em>Generate widget with agent</em> → review the preview → <em>Save widget</em>. The generated spec is stored on the server under its slug and on the phone as a local copy.</p>
+    <p>On the phone: <em>New widget</em> → type the prompt → <em>Generate widget with agent</em> → review the preview → <em>Save widget</em>. The generated spec is stored on the server under its slug and on the phone as a local copy.</p>
     <p class="dim">Model: uses OpenCode's configured default model. Override per request with <code>"model":"provider/model"</code>, or for the whole server with <code>SPEC_WIDGETS_MODEL=provider/model</code>. Set <code>"save":false</code> to preview without writing to <code>specs/</code>. Timeout: <code>WIDGET_BUILD_TIMEOUT_MS</code> (default 170000).</p>
   </section>
 
@@ -80,7 +80,7 @@ WantedBy=default.target</code></pre>
     <pre><code>TOKEN=$(cat specs/.token)
 curl -s -H "X-Widget-Token: $TOKEN" http://127.0.0.1:8787/widgets | jq
 curl -s -H "X-Widget-Token: $TOKEN" https://widgets.&lt;tunnel-id&gt;.opentunnel.xyz/widgets | jq</code></pre>
-    <p>In the phone's setup screen enter base URL <code>https://widgets.&lt;tunnel-id&gt;.opentunnel.xyz</code> and the token, tap <em>Load server widgets</em>, pick one, then <em>Save &amp; refresh</em>.</p>
+    <p>In the phone app open <em>Settings</em> (toolbar), enter base URL <code>https://widgets.&lt;tunnel-id&gt;.opentunnel.xyz</code> and the token, tap <em>Test &amp; load widgets</em> and <em>Save</em>. On the widget configure screen pick the server widget and tap <em>Save &amp; refresh</em>.</p>
   </section>
 
   <section>
