@@ -128,6 +128,19 @@ bun scripts/widget.ts token                 # print, creating on first use
 - Unknown block types are dropped by the app rather than crashing it — a newer spec on an older APK
   degrades instead of dying.
 
+## Data-fed builders
+
+`scripts/builds/*.ts` read a live source, emit a spec, and push it through `scripts/widget.ts`
+(which validates, bumps `version` and stamps `updated_at`).
+
+- **Bus stop (live MTC)** — `bun scripts/builds/bus-stop.ts --stop "Guindy"` pulls
+  `api.reclaim.city/transit/v1/departures` (system `mtc`) and renders the next live buses.
+  Stop can be a name, stop id, or `lat,lon`; `--routes 21G,27B` filters to route prefixes;
+  `--limit 4` sets the number of rows. Defaults can live in `specs/bus-stop.config.json`
+  (`{"stop":"Guindy","system":"mtc","routes":[],"limit":4}`). `--dry` prints instead of pushing.
+  Live arrivals need a refreshed spec, so run it on a loop (e.g. every 2 min) and tap ⟳ on the
+  widget; Android's own update floor is 30 min.
+
 ## Existing zo.space setup (still works)
 
 Base URL `https://cashlessconsumer.zo.space/api` and the token from
