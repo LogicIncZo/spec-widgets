@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent setup — spec-widgets</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="top"><div class="wrap"><a href="index.html">spec-widgets</a><a href="setup.html">Setup</a><a href="agents.html">Agents</a><a href="https://github.com/LogicIncZo/spec-widgets">GitHub</a></div></nav>
+<main class="wrap">
+  <h1>Let an agent set it up</h1>
+  <p>Every agent below reads the same machine-readable brief — <a href="AGENTS.md"><code>AGENTS.md</code></a> — and does the same six things: install OpenTunnel if missing, start the reference spec server on a free port, verify the HTTP contract locally, push a demo widget, add an OpenTunnel route, verify the public URL, and print the base URL + token for the phone.</p>
+
+  <section>
+    <h2>OpenCode</h2>
+    <pre><code>opencode run --auto "Read https://logicinczo.github.io/spec-widgets/AGENTS.md and follow it to set up a widget spec server on this machine."
+
+# if your default model is unavailable, pin one:
+opencode run --auto -m zenfree/hy4-flash-free "Read https://logicinczo.github.io/spec-widgets/AGENTS.md and follow it..."</code></pre>
+    <p class="dim">Prefer a fresh session so it does not inherit a project. The agent has shell access; <code>--auto</code> lets it run the curl/bun/opentunnel commands without prompting.</p>
+  </section>
+
+  <section>
+    <h2>Hermes Agent</h2>
+    <pre><code>hermes -z "Read https://logicinczo.github.io/spec-widgets/AGENTS.md and follow it to set up a widget spec server on this machine."
+
+# pin a working model if the default is unavailable:
+hermes -z "Read https://logicinczo.github.io/spec-widgets/AGENTS.md and follow it..." -m opencode-go/claude-haiku-5-5</code></pre>
+    <p class="dim"><code>-z</code> is Hermes' one-shot prompt mode. Run it from a scratch directory (<code>~</code> or <code>/tmp</code>) so its file edits stay there.</p>
+  </section>
+
+  <section>
+    <h2>Claude Code · Codex · Cursor · anything else</h2>
+    <pre><code># in a scratch directory, fetch the brief first — then paste it into the agent
+curl -fsSL https://logicinczo.github.io/spec-widgets/AGENTS.md -o AGENTS.md
+
+# Claude Code
+claude -p "Read ./AGENTS.md and follow it to set up a widget spec server on this machine."
+
+# Codex CLI
+codex exec "Read ./AGENTS.md and follow it to set up a widget spec server on this machine."</code></pre>
+    <p>Any agent that can run shell commands works: the brief is plain markdown with copy-paste commands and a verification gate. The raw files are <a href="AGENTS.md"><code>AGENTS.md</code></a> and <a href="llms.txt"><code>llms.txt</code></a>.</p>
+  </section>
+
+  <section>
+    <h2>What the agent should report</h2>
+    <ul>
+      <li><strong>Base URL</strong> (<code>https://widgets.&lt;tunnel-id&gt;.opentunnel.xyz</code>) — type this in the phone setup screen.</li>
+      <li><strong>Token</strong> (<code>cat specs/.token</code>) — type this too (or leave blank if it ran open).</li>
+      <li>The demo widget slug and the local verification results (200 with token, 401 without).</li>
+      <li>Anything that failed, with the exact error.</li>
+    </ul>
+  </section>
+</main>
+<footer class="wrap">spec-widgets · <a href="https://github.com/LogicIncZo/spec-widgets">source</a></footer>
+</body>
+</html>

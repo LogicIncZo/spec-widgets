@@ -1,5 +1,7 @@
 # spec-widgets
 
+Docs & agent setup: https://logicinczo.github.io/spec-widgets/ · [setup guide](https://logicinczo.github.io/spec-widgets/setup.html) · [agent brief](https://logicinczo.github.io/spec-widgets/AGENTS.md)
+
 Android home-screen widget host for a small **JSON widget-spec language**. Same idea as Claude's
 widgets: a block language drawn natively on the phone — with no dependency on Zo.
 
@@ -149,6 +151,7 @@ scripts/server.ts  reference HTTP server for any box (GET list/spec, PUT upload)
 scripts/builds/    data-fed spec generators (e.g. glm-quota)
 app/               Android module (Kotlin, RemoteViews, no Compose, no AndroidX UI)
 releases/          built APKs (gitignored)
+docs/              GitHub Pages site (index, setup, agents, AGENTS.md, llms.txt)
 ```
 
 The `zo.space /api/widgets` routes still point at this repo's `specs/` directory.

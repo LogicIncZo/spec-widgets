@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup — spec-widgets</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="top"><div class="wrap"><a href="index.html">spec-widgets</a><a href="setup.html">Setup</a><a href="agents.html">Agents</a><a href="https://github.com/LogicIncZo/spec-widgets">GitHub</a></div></nav>
+<main class="wrap">
+  <h1>Setup guide</h1>
+
+  <section>
+    <h2>1 · Install the app</h2>
+    <ol>
+      <li>Download <a href="https://github.com/LogicIncZo/spec-widgets/releases/latest/download/spec-widgets-latest.apk"><code>spec-widgets-latest.apk</code></a> (Android 8+, no Play Store, no Firebase, no third-party SDKs).</li>
+      <li>Install it on the phone (allow "install unknown apps" for your browser/file manager if asked).</li>
+      <li>Long-press an empty spot on the home screen → <em>Widgets</em> → <em>Spec Widgets</em> → drag one out.</li>
+    </ol>
+    <p class="dim">A setup screen opens. Everything below happens there, or in the app when opened from the launcher.</p>
+  </section>
+
+  <section>
+    <h2>2 · Build a widget on the phone (no server)</h2>
+    <ol>
+      <li>Tap <em>New widget on phone</em>.</li>
+      <li>Pick a block type, fill the fields, reorder or delete. Rows are written one per line: <code>key = value</code>, optionally <code>| warn</code>.</li>
+      <li>Name the slug (lowercase letters, digits, hyphens), tap <em>Save on phone</em>.</li>
+      <li>Back in the setup screen, pick the local widget and tap <em>Save &amp; refresh</em>.</li>
+    </ol>
+    <p>Local widgets live only on the phone. A remote widget can be <em>Edit / copy on phone</em> — it becomes a local editable copy.</p>
+  </section>
+
+  <section>
+    <h2>3 · Serve specs from your own box (OpenTunnel)</h2>
+    <p><a href="https://opentunnel.xyz">OpenTunnel</a> gives a machine a blind TLS tunnel: a public <code>*.opentunnel.xyz</code> hostname, no inbound port, no account, TLS terminated on your box.</p>
+    <pre><code># OpenTunnel CLI (once)
+curl -fsSL https://opentunnel.xyz/install | sh
+
+# reference server + spec repo (Bun ≥ 1.x, curl, openssl)
+git clone https://github.com/LogicIncZo/spec-widgets.git &amp;&amp; cd spec-widgets
+bun scripts/widget.ts token                       # creates specs/.token, prints it
+bun scripts/server.ts --port 8787 --dir specs     # reads the token from specs/.token
+
+# create the tunnel and add a route (first `up` may take a minute for the cert)
+opentunnel up
+opentunnel route add widgets 8787
+opentunnel status                                 # shows e.g. widgets.&lt;tunnel-id&gt;.opentunnel.xyz</code></pre>
+    <p>Keep the server running with whatever you use — systemd user unit, supervisord, <code>nohup</code>, tmux. A systemd user unit looks like:</p>
+    <pre><code>[Unit]
+Description=spec-widgets server
+[Service]
+WorkingDirectory=/home/you/spec-widgets
+ExecStart=/usr/bin/env bun scripts/server.ts --port 8787 --dir specs
+Restart=on-failure
+[Install]
+WantedBy=default.target</code></pre>
+    <p>Test it locally and publicly:</p>
+    <pre><code>TOKEN=$(cat specs/.token)
+curl -s -H "X-Widget-Token: $TOKEN" http://127.0.0.1:8787/widgets | jq
+curl -s -H "X-Widget-Token: $TOKEN" https://widgets.&lt;tunnel-id&gt;.opentunnel.xyz/widgets | jq</code></pre>
+    <p>In the phone's setup screen enter base URL <code>https://widgets.&lt;tunnel-id&gt;.opentunnel.xyz</code> and the token, tap <em>Load server widgets</em>, pick one, then <em>Save &amp; refresh</em>.</p>
+  </section>
+
+  <section>
+    <h2>4 · Publish or update a spec</h2>
+    <p>Write a JSON file into <code>specs/</code> (or use the CLI, which validates, bumps <code>version</code> and stamps <code>updated_at</code>):</p>
+    <pre><code>cat &gt; /tmp/demo.json &lt;&lt;'JSON'
+{
+  "title": "UPI · daily",
+  "tap_url": "https://example.org/payments-hub",
+  "blocks": [
+    { "type": "big", "value": "21.3B", "label": "txns · Nov 2026" },
+    { "type": "progress", "label": "MDR on UPI", "value": 42, "text": "42%", "tone": "warn" },
+    { "type": "rows", "rows": [
+        { "k": "P2M share", "v": "62%", "tone": "good" },
+        { "k": "value", "v": "₹28.4 lakh cr" } ] },
+    { "type": "note", "text": "updated 09:12 IST" }
+  ]
+}
+JSON
+bun scripts/widget.ts push demo -f /tmp/demo.json
+curl -s -H "X-Widget-Token: $(cat specs/.token)" https://widgets.&lt;tunnel-id&gt;.opentunnel.xyz/widgets/demo | jq</code></pre>
+    <p>On the phone, tap the widget's refresh (or wait for the 30-minute refresh).</p>
+  </section>
+
+  <section>
+    <h2>API contract (for your own server)</h2>
+    <table>
+      <thead><tr><th>request</th><th>response</th></tr></thead>
+      <tbody>
+        <tr><td><code>GET {base}/widgets</code></td><td><code>{"widgets":[{"slug":"hello","title":"Hello"}]}</code></td></tr>
+        <tr><td><code>GET {base}/widgets/{slug}</code></td><td>one spec JSON (<code>slug</code>, <code>title</code>, <code>blocks</code>, optional <code>tap_url</code>)</td></tr>
+        <tr><td><code>PUT {base}/widgets/{slug}</code></td><td>optional — <em>Upload to server</em> in the phone editor sends the spec here</td></tr>
+      </tbody>
+    </table>
+    <p>Token is optional; when set, the phone sends it as <code>X-Widget-Token</code> and <code>Authorization: Bearer …</code>. <code>base</code> may contain a path prefix. The reference server accepts <code>X-Widget-Token</code>, <code>X-Zo-Widget-Token</code>, <code>Authorization: Bearer</code>, <code>?key=</code>; also <code>DELETE /widgets/{slug}</code>.</p>
+  </section>
+
+  <section>
+    <h2>Limits &amp; behaviour</h2>
+    <ul>
+      <li>No server push — Android refreshes widget content on a 30-minute floor. Tap refresh for immediate updates.</li>
+      <li>No images/SVG — text, bars and hairlines only.</li>
+      <li>Remote widgets cache the last good spec per widget instance and mark it stale if a refresh fails.</li>
+      <li>≤30 drawn blocks per widget, ≤24/<code>value</code> chars for <code>big</code>, ≤60 label, ≤180 <code>line</code>, ≤120 <code>note</code>.</li>
+    </ul>
+  </section>
+</main>
+<footer class="wrap">spec-widgets · <a href="https://github.com/LogicIncZo/spec-widgets">source</a></footer>
+</body>
+</html>

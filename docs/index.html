@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>spec-widgets — home-screen widgets you build on your phone or serve yourself</title>
+<meta name="description" content="Android home-screen widget host for a small JSON block language. Build widgets in the phone editor, or serve specs from your own box through OpenTunnel.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <div class="prompt">$ spec-widgets</div>
+    <h1>spec-widgets</h1>
+    <p class="tagline">Home-screen widgets you build on your phone — or serve from your own box over OpenTunnel.</p>
+    <p class="meta"><span class="pill">Android 8+</span><span class="pill">one APK</span><span class="pill">on-phone editor</span><span class="pill">any HTTP server</span><span class="pill">no Play/Firebase SDKs</span></p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/LogicIncZo/spec-widgets/releases/latest/download/spec-widgets-latest.apk">Download APK</a>
+      <a class="btn ghost" href="setup.html">Setup guide</a>
+      <a class="btn ghost" href="agents.html">Let an agent set it up</a>
+      <a class="btn ghost" href="https://github.com/LogicIncZo/spec-widgets">GitHub</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section>
+    <h2>How it works</h2>
+    <p>A widget is a small JSON <strong>spec</strong> — a list of blocks (<code>big</code>, <code>line</code>, <code>progress</code>, <code>rows</code>, <code>divider</code>, <code>note</code>). The phone draws it natively with Android RemoteViews. There are two ways to get a spec onto a widget:</p>
+    <pre><code>local editor  ──► phone prefs ─────────────────────► RemoteViews
+specs/&lt;slug&gt;.json ──► GET {base}/widgets/&lt;slug&gt; ──► phone widget (RemoteViews)
+                         (any HTTPS host / OpenTunnel)</code></pre>
+    <ol>
+      <li><strong>On the phone.</strong> Open the app, tap <em>New widget on phone</em>, add blocks, save. No server, no account.</li>
+      <li><strong>From your own server.</strong> Point the widget setup screen at a base URL that answers <code>GET {base}/widgets</code> and <code>GET {base}/widgets/{slug}</code>. A reference server ships in the repo and exposes itself through <a href="https://opentunnel.xyz">OpenTunnel</a> (no inbound ports, no account).</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Quick start — phone only</h2>
+    <pre><code># 1. install the APK (Android 8+)
+# 2. long-press home screen → Widgets → Spec Widgets → drag a widget out
+# 3. in the setup screen: New widget on phone → add blocks → Save
+# 4. Save &amp; refresh</code></pre>
+  </section>
+
+  <section>
+    <h2>Quick start — your own server</h2>
+    <pre><code>git clone https://github.com/LogicIncZo/spec-widgets.git &amp;&amp; cd spec-widgets
+curl -fsSL https://opentunnel.xyz/install | sh        # OpenTunnel CLI
+opentunnel up                                         # creates a tunnel, prints your hostname
+TOKEN=$(openssl rand -hex 16)
+bun scripts/server.ts --port 8787 --dir specs --token "$TOKEN" &amp;
+opentunnel route add widgets 8787                     # → https://widgets.&lt;your-tunnel&gt;.opentunnel.xyz</code></pre>
+    <p>Enter <code>https://widgets.&lt;your-tunnel&gt;.opentunnel.xyz</code> and the token in the widget's setup screen, tap <em>Load server widgets</em>, pick a widget, then <em>Save &amp; refresh</em>. Put JSON files in <code>specs/</code> — the phone fetches them every 30 minutes, or immediately when you tap refresh. <a href="setup.html">Full setup guide →</a></p>
+  </section>
+
+  <section>
+    <h2>Block language</h2>
+    <table>
+      <thead><tr><th>type</th><th>fields</th><th>renders</th></tr></thead>
+      <tbody>
+        <tr><td><code>big</code></td><td><code>value</code> (≤24), <code>label</code> (≤60)</td><td>large number + caption</td></tr>
+        <tr><td><code>line</code></td><td><code>text</code> (≤180), <code>tone</code>, <code>bold</code></td><td>paragraph, up to 3 lines</td></tr>
+        <tr><td><code>progress</code></td><td><code>label</code>, <code>value</code> 0–100, <code>text</code>, <code>tone</code></td><td>label + bar + right-aligned text</td></tr>
+        <tr><td><code>rows</code></td><td><code>rows[]</code> of <code>{k, v, tone}</code></td><td>key/value pairs</td></tr>
+        <tr><td><code>divider</code></td><td>—</td><td>hairline</td></tr>
+        <tr><td><code>note</code></td><td><code>text</code> (≤120), <code>tone</code></td><td>small caption</td></tr>
+      </tbody>
+    </table>
+    <p class="dim">tone: <code>default</code> · <code>muted</code> · <code>good</code> · <code>warn</code> · <code>bad</code>. Unknown block types are dropped, not fatal.</p>
+  </section>
+
+  <section>
+    <h2>Let an agent set it up</h2>
+    <p>Give OpenCode, Hermes, Claude Code, Codex or any coding agent this prompt — it will install OpenTunnel, start the reference server, expose a route, create a demo widget and print the base URL + token for your phone:</p>
+    <pre><code>Read https://logicinczo.github.io/spec-widgets/AGENTS.md and follow it to set up a widget spec server on this machine.</code></pre>
+    <p><a href="agents.html">Per-agent instructions and prompts →</a> · machine-readable: <a href="AGENTS.md"><code>AGENTS.md</code></a> / <a href="llms.txt"><code>llms.txt</code></a></p>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>spec-widgets · package <code>in.cashlessconsumer.specwidgets</code> · <a href="https://github.com/LogicIncZo/spec-widgets">source</a> · <a href="https://github.com/LogicIncZo/spec-widgets/releases">releases</a></p>
+</footer>
+</body>
+</html>
